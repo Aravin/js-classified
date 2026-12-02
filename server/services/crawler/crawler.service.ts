@@ -2,29 +2,79 @@ import { PrismaClient, ListingStatus } from '@prisma/client';
 import { config } from '../../config/config';
 import { ImageService } from '../image.service';
 import { CrawledListing, CrawlerSource } from './crawler.interface';
-import { FirecrawlClient } from './firecrawl.client';
+import { FIRECRAWL_CREDIT_COSTS, FirecrawlClient } from './firecrawl.client';
 import { OlxCrawlerSource } from './olx.source';
 
 // Define the crawl targets for round-robin scheduling
 // Each target maps a location name and a category slug to their OLX-specific URL components
 export interface CrawlTarget {
-  locationName: string;   // Must match locful location.name (case-insensitive)
-  categorySlug: string;   // Must match locful category.slug (e.g., 'car', 'mobile-phones')
+  locationName: string; // Must match locful location.name (case-insensitive)
+  categorySlug: string; // Must match locful category.slug (e.g., 'car', 'mobile-phones')
   locationUrlSlug: string; // OLX location path segment (e.g. 'chennai_g4059162')
   categoryUrlSlug: string; // OLX category path segment (e.g. 'cars_c84')
 }
 
 export const CRAWL_TARGETS: CrawlTarget[] = [
-  { locationName: 'Chennai', categorySlug: 'car', locationUrlSlug: 'chennai_g4059162', categoryUrlSlug: 'cars_c84' },
-  { locationName: 'Chennai', categorySlug: 'mobile-phones', locationUrlSlug: 'chennai_g4059162', categoryUrlSlug: 'mobile-phones_c1453' },
-  { locationName: 'Hyderabad', categorySlug: 'car', locationUrlSlug: 'hyderabad_g4058526', categoryUrlSlug: 'cars_c84' },
-  { locationName: 'Hyderabad', categorySlug: 'mobile-phones', locationUrlSlug: 'hyderabad_g4058526', categoryUrlSlug: 'mobile-phones_c1453' },
-  { locationName: 'Bengaluru', categorySlug: 'car', locationUrlSlug: 'bengaluru_g4058384', categoryUrlSlug: 'cars_c84' },
-  { locationName: 'Bengaluru', categorySlug: 'mobile-phones', locationUrlSlug: 'bengaluru_g4058384', categoryUrlSlug: 'mobile-phones_c1453' },
-  { locationName: 'Delhi', categorySlug: 'car', locationUrlSlug: 'delhi_g2001159', categoryUrlSlug: 'cars_c84' },
-  { locationName: 'Delhi', categorySlug: 'mobile-phones', locationUrlSlug: 'delhi_g2001159', categoryUrlSlug: 'mobile-phones_c1453' },
-  { locationName: 'Mumbai', categorySlug: 'car', locationUrlSlug: 'mumbai_g4058997', categoryUrlSlug: 'cars_c84' },
-  { locationName: 'Mumbai', categorySlug: 'mobile-phones', locationUrlSlug: 'mumbai_g4058997', categoryUrlSlug: 'mobile-phones_c1453' }
+  {
+    locationName: 'Chennai',
+    categorySlug: 'car',
+    locationUrlSlug: 'chennai_g4059162',
+    categoryUrlSlug: 'cars_c84',
+  },
+  {
+    locationName: 'Chennai',
+    categorySlug: 'mobile-phones',
+    locationUrlSlug: 'chennai_g4059162',
+    categoryUrlSlug: 'mobile-phones_c1453',
+  },
+  {
+    locationName: 'Hyderabad',
+    categorySlug: 'car',
+    locationUrlSlug: 'hyderabad_g4058526',
+    categoryUrlSlug: 'cars_c84',
+  },
+  {
+    locationName: 'Hyderabad',
+    categorySlug: 'mobile-phones',
+    locationUrlSlug: 'hyderabad_g4058526',
+    categoryUrlSlug: 'mobile-phones_c1453',
+  },
+  {
+    locationName: 'Bengaluru',
+    categorySlug: 'car',
+    locationUrlSlug: 'bengaluru_g4058384',
+    categoryUrlSlug: 'cars_c84',
+  },
+  {
+    locationName: 'Bengaluru',
+    categorySlug: 'mobile-phones',
+    locationUrlSlug: 'bengaluru_g4058384',
+    categoryUrlSlug: 'mobile-phones_c1453',
+  },
+  {
+    locationName: 'Delhi',
+    categorySlug: 'car',
+    locationUrlSlug: 'delhi_g2001159',
+    categoryUrlSlug: 'cars_c84',
+  },
+  {
+    locationName: 'Delhi',
+    categorySlug: 'mobile-phones',
+    locationUrlSlug: 'delhi_g2001159',
+    categoryUrlSlug: 'mobile-phones_c1453',
+  },
+  {
+    locationName: 'Mumbai',
+    categorySlug: 'car',
+    locationUrlSlug: 'mumbai_g4058997',
+    categoryUrlSlug: 'cars_c84',
+  },
+  {
+    locationName: 'Mumbai',
+    categorySlug: 'mobile-phones',
+    locationUrlSlug: 'mumbai_g4058997',
+    categoryUrlSlug: 'mobile-phones_c1453',
+  },
 ];
 
 export class CrawlerService {
@@ -38,7 +88,9 @@ export class CrawlerService {
     this.olxSource = new OlxCrawlerSource(this.firecrawlClient);
   }
 
-  private async downloadListingImages(imageUrls: string[]): Promise<{ buffer: Buffer; order: number }[]> {
+  private async downloadListingImages(
+    imageUrls: string[],
+  ): Promise<{ buffer: Buffer; order: number }[]> {
     const imageBuffers: { buffer: Buffer; order: number }[] = [];
     const maxImages = config.crawler.maxImagesPerListing;
     const imagesToProcess = imageUrls.slice(0, maxImages);
@@ -50,7 +102,9 @@ export class CrawlerService {
         const buffer = Buffer.from(await imgResponse.arrayBuffer());
 
         if (buffer.length < 8000) {
-          console.log(`[CrawlerService] Skipping image ${imgUrl} because it is too small (${buffer.length} bytes), likely a placeholder.`);
+          console.log(
+            `[CrawlerService] Skipping image ${imgUrl} because it is too small (${buffer.length} bytes), likely a placeholder.`,
+          );
           continue;
         }
 
@@ -93,7 +147,8 @@ export class CrawlerService {
 
     const maxScrapes = await this.getDynamicCrawlBudget(force);
     if (maxScrapes === 0 && !force) {
-      const skipMsg = 'Crawler job skipped: dynamic daily credit budget allocation reached for today.';
+      const skipMsg =
+        'Crawler job skipped: dynamic daily credit budget allocation reached for today.';
       console.log(`[CrawlerService] ${skipMsg}`);
       return { status: 'skipped', creditsUsed: 0, listingsAdded: 0, message: skipMsg };
     }
@@ -101,7 +156,8 @@ export class CrawlerService {
     // 2. Select crawl target using round-robin (least recently crawled target)
     const target = await this.selectNextCrawlTarget(force);
     if (!target) {
-      const skipMsg = 'No eligible crawl targets ready or configured (all targets crawled within last 24 hours).';
+      const skipMsg =
+        'No eligible crawl targets ready or configured (all targets crawled within last 24 hours).';
       console.log(`[CrawlerService] ${skipMsg}`);
       return { status: 'skipped', creditsUsed: 0, listingsAdded: 0, message: skipMsg };
     }
@@ -124,40 +180,56 @@ export class CrawlerService {
     try {
       // 3. Resolve location and category in our local database
       const dbLocation = await this.prisma.location.findFirst({
-        where: { name: { equals: target.locationName, mode: 'insensitive' } }
+        where: { name: { equals: target.locationName, mode: 'insensitive' } },
       });
       const dbCategory = await this.prisma.category.findUnique({
-        where: { slug: target.categorySlug }
+        where: { slug: target.categorySlug },
       });
 
       if (!dbLocation || !dbCategory) {
         const errorMsg = `DB Lookup failed. Category found: ${!!dbCategory}, Location found: ${!!dbLocation}`;
         console.error(`[CrawlerService] ${errorMsg}`);
         await this.logCrawlResult(targetName, 0, 0, 'FAILED', errorMsg);
-        return { status: 'failed', target: targetName, creditsUsed: 0, listingsAdded: 0, message: errorMsg };
+        return {
+          status: 'failed',
+          target: targetName,
+          creditsUsed: 0,
+          listingsAdded: 0,
+          message: errorMsg,
+        };
       }
 
       // Resolve or create the system-crawler user
       const systemUser = await this.resolveSystemCrawlerUser();
 
       // 4. Fetch listing links from the category page (costs 1 credit)
-      const listingUrls = await this.olxSource.getListingUrls(categoryUrl, 10);
-      creditsUsed += 1;
+      const listingUrlsResult = await this.olxSource.getListingUrls(categoryUrl, 10);
+      const listingUrls = listingUrlsResult.data;
+      creditsUsed += listingUrlsResult.creditsUsed;
 
       if (listingUrls.length === 0) {
         const warningMsg = 'No listing URLs found on category page.';
         console.warn(`[CrawlerService] ${warningMsg}`);
         await this.logCrawlResult(targetName, creditsUsed, 0, 'SUCCESS', warningMsg);
-        return { status: 'success', target: targetName, creditsUsed, listingsAdded: 0, message: warningMsg };
+        return {
+          status: 'success',
+          target: targetName,
+          creditsUsed,
+          listingsAdded: 0,
+          message: warningMsg,
+        };
       }
 
       // Limit the number of listings to process in a single run (budget control)
-      const limit = force ? Math.min(listingUrls.length, config.firecrawl.maxItemsPerRun) : Math.min(listingUrls.length, maxScrapes);
+      const limit = force
+        ? Math.min(listingUrls.length, config.firecrawl.maxItemsPerRun)
+        : Math.min(listingUrls.length, maxScrapes);
       const urlsToScrape = listingUrls.slice(0, limit);
       let successfulItems = 0;
       let failedItems = 0;
 
-      // 5. Process each listing page (costs 1 credit each)
+      // 5. Process each listing page (1 credit for raw HTML, or 6 with the
+      // JSON extraction fallback)
       for (const url of urlsToScrape) {
         let detailCreditRecorded = false;
 
@@ -167,48 +239,58 @@ export class CrawlerService {
           // Look up if listing already exists in database
           const existingListing = await this.prisma.listing.findUnique({
             where: { externalLink: url },
-            include: { images: true }
+            include: { images: true },
           });
 
           // Fetch full listing details from OLX
-          const crawledItem: CrawledListing = await this.olxSource.getListingDetails(
+          const details = await this.olxSource.getListingDetails(
             url,
             target.locationName,
-            target.categorySlug
+            target.categorySlug,
           );
-          creditsUsed += 1;
+          const crawledItem: CrawledListing = details.data;
+          creditsUsed += details.creditsUsed;
           detailCreditRecorded = true;
 
           if (existingListing) {
             const requiresRepair =
-              existingListing.status !== ListingStatus.ACTIVE || existingListing.images.length === 0;
+              existingListing.status !== ListingStatus.ACTIVE ||
+              existingListing.images.length === 0;
 
             // Check if details have actually changed
-            const isUpdated = 
+            const isUpdated =
               existingListing.title !== crawledItem.title ||
               existingListing.description !== crawledItem.description ||
               Number(existingListing.price) !== crawledItem.price;
 
             if (!isUpdated && !requiresRepair) {
-              console.log(`[CrawlerService] Content for listing "${crawledItem.title}" is unchanged. Skipping update.`);
+              console.log(
+                `[CrawlerService] Content for listing "${crawledItem.title}" is unchanged. Skipping update.`,
+              );
               successfulItems += 1;
               continue;
             }
 
-            console.log(`[CrawlerService] ${requiresRepair ? 'Repairing' : 'Updating'} listing "${crawledItem.title}".`);
+            console.log(
+              `[CrawlerService] ${requiresRepair ? 'Repairing' : 'Updating'} listing "${crawledItem.title}".`,
+            );
 
             const imageBuffers = await this.downloadListingImages(crawledItem.images);
             if (imageBuffers.length === 0) {
-              throw new Error(`No valid images available to refresh listing ${existingListing.id}.`);
+              throw new Error(
+                `No valid images available to refresh listing ${existingListing.id}.`,
+              );
             }
 
-            const uploadedImages = await ImageService.prepareUploads(imageBuffers, { watermark: true });
+            const uploadedImages = await ImageService.prepareUploads(imageBuffers, {
+              watermark: true,
+            });
 
             try {
               await this.prisma.$transaction(async (tx) => {
                 if (existingListing.images.length > 0) {
                   await tx.image.deleteMany({
-                    where: { id: { in: existingListing.images.map(img => img.id) } }
+                    where: { id: { in: existingListing.images.map((img) => img.id) } },
                   });
                 }
 
@@ -220,22 +302,33 @@ export class CrawlerService {
                     description: crawledItem.description,
                     price: crawledItem.price,
                     slug: finalSlug,
-                    status: ListingStatus.ACTIVE
-                  }
+                    status: ListingStatus.ACTIVE,
+                  },
                 });
 
-                await ImageService.createImageRecords(tx as any, existingListing.id, uploadedImages);
+                await ImageService.createImageRecords(
+                  tx as any,
+                  existingListing.id,
+                  uploadedImages,
+                );
               });
             } catch (error) {
-              await ImageService.deleteStoredImagesByUrls(uploadedImages.map((image) => image.path));
+              await ImageService.deleteStoredImagesByUrls(
+                uploadedImages.map((image) => image.path),
+              );
               throw error;
             }
 
             if (existingListing.images.length > 0) {
               try {
-                await ImageService.deleteStoredImagesByUrls(existingListing.images.map((image) => image.path));
+                await ImageService.deleteStoredImagesByUrls(
+                  existingListing.images.map((image) => image.path),
+                );
               } catch (cleanupError) {
-                console.error(`[CrawlerService] Failed to delete old stored images for listing ${existingListing.id}:`, cleanupError);
+                console.error(
+                  `[CrawlerService] Failed to delete old stored images for listing ${existingListing.id}:`,
+                  cleanupError,
+                );
               }
             }
 
@@ -251,12 +344,16 @@ export class CrawlerService {
             // Treat no-image new listings as a failure — the run should not be
             // considered a SUCCESS that resets the 24-hour target rotation timer
             // when no actual listing work was completed.
-            console.warn(`[CrawlerService] Skipping listing "${crawledItem.title}" because no images could be processed.`);
+            console.warn(
+              `[CrawlerService] Skipping listing "${crawledItem.title}" because no images could be processed.`,
+            );
             failedItems += 1;
             continue;
           }
 
-          const uploadedImages = await ImageService.prepareUploads(imageBuffers, { watermark: true });
+          const uploadedImages = await ImageService.prepareUploads(imageBuffers, {
+            watermark: true,
+          });
 
           try {
             await this.prisma.$transaction(async (tx) => {
@@ -270,14 +367,14 @@ export class CrawlerService {
                   categoryId: dbCategory.id,
                   locationId: dbLocation.id,
                   userId: systemUser.id,
-                  slug: 'crawler-temp-' + Date.now() + '-' + Math.floor(Math.random() * 1000)
-                }
+                  slug: 'crawler-temp-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+                },
               });
 
               const finalSlug = this.generateSlug(listing.title, listing.id);
               await tx.listing.update({
                 where: { id: listing.id },
-                data: { slug: finalSlug }
+                data: { slug: finalSlug },
               });
 
               await ImageService.createImageRecords(tx as any, listing.id, uploadedImages);
@@ -294,7 +391,8 @@ export class CrawlerService {
           console.error(`[CrawlerService] Failed to process listing from URL ${url}:`, itemError);
           failedItems += 1;
           if (!detailCreditRecorded) {
-            creditsUsed += 1;
+            // getListingDetails attaches the credits it already spent before throwing.
+            creditsUsed += (itemError as Error & { creditsUsed?: number }).creditsUsed ?? 0;
           }
         }
       }
@@ -302,12 +400,24 @@ export class CrawlerService {
       if (failedItems > 0 && successfulItems === 0) {
         const failMsg = `Completed crawl run with no successful listing processing. Failed items: ${failedItems}.`;
         await this.logCrawlResult(targetName, creditsUsed, listingsAdded, 'FAILED', failMsg);
-        return { status: 'failed', target: targetName, creditsUsed, listingsAdded, message: failMsg };
+        return {
+          status: 'failed',
+          target: targetName,
+          creditsUsed,
+          listingsAdded,
+          message: failMsg,
+        };
       }
 
       const successMsg = `Completed crawl run. Listings processed/added: ${listingsAdded}.`;
       await this.logCrawlResult(targetName, creditsUsed, listingsAdded, 'SUCCESS', successMsg);
-      return { status: 'success', target: targetName, creditsUsed, listingsAdded, message: successMsg };
+      return {
+        status: 'success',
+        target: targetName,
+        creditsUsed,
+        listingsAdded,
+        message: successMsg,
+      };
     } catch (error) {
       const failMsg = `Failed during crawl orchestration: ${(error as Error).message}`;
       console.error(`[CrawlerService] ${failMsg}`);
@@ -326,13 +436,13 @@ export class CrawlerService {
 
     const aggregate = await this.prisma.crawlerLog.aggregate({
       _sum: {
-        creditsUsed: true
+        creditsUsed: true,
       },
       where: {
         timestamp: {
-          gte: startOfMonth
-        }
-      }
+          gte: startOfMonth,
+        },
+      },
     });
 
     return aggregate._sum.creditsUsed || 0;
@@ -349,15 +459,15 @@ export class CrawlerService {
     const targetLogs = await this.prisma.crawlerLog.groupBy({
       by: ['targetName'],
       _max: {
-        timestamp: true
+        timestamp: true,
       },
       where: {
-        status: 'SUCCESS'
-      }
+        status: 'SUCCESS',
+      },
     });
 
     const logMap = new Map<string, Date>();
-    targetLogs.forEach(log => {
+    targetLogs.forEach((log) => {
       if (log._max.timestamp) {
         logMap.set(log.targetName, new Date(log._max.timestamp));
       }
@@ -386,7 +496,9 @@ export class CrawlerService {
     if (bestTarget && oldestDate && !force) {
       const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
       if (oldestDate > twentyFourHoursAgo) {
-        console.log(`[CrawlerService] Selected target "${bestTarget.locationName} - ${bestTarget.categorySlug}" was crawled recently (${oldestDate.toISOString()}). 24-hour limit active.`);
+        console.log(
+          `[CrawlerService] Selected target "${bestTarget.locationName} - ${bestTarget.categorySlug}" was crawled recently (${oldestDate.toISOString()}). 24-hour limit active.`,
+        );
         return null; // All targets have been crawled within the last 24 hours
       }
     }
@@ -399,7 +511,7 @@ export class CrawlerService {
    */
   private async resolveSystemCrawlerUser() {
     let systemUser = await this.prisma.user.findUnique({
-      where: { userId: 'system-crawler' }
+      where: { userId: 'system-crawler' },
     });
 
     if (!systemUser) {
@@ -412,7 +524,7 @@ export class CrawlerService {
           phone: '0000000000',
           avatar: 'https://res.cloudinary.com/aravin/image/upload/v1700000000/crawler_avatar.png',
           rewardPoints: 0,
-        }
+        },
       });
       console.log('[CrawlerService] Created system-crawler user record.');
     }
@@ -423,7 +535,13 @@ export class CrawlerService {
   /**
    * Logs a crawl run to the database.
    */
-  private async logCrawlResult(targetName: string, creditsUsed: number, listingsAdded: number, status: 'SUCCESS' | 'FAILED', message?: string) {
+  private async logCrawlResult(
+    targetName: string,
+    creditsUsed: number,
+    listingsAdded: number,
+    status: 'SUCCESS' | 'FAILED',
+    message?: string,
+  ) {
     try {
       await this.prisma.crawlerLog.create({
         data: {
@@ -431,8 +549,8 @@ export class CrawlerService {
           creditsUsed,
           listingsAdded,
           status,
-          message: message || null
-        }
+          message: message || null,
+        },
       });
     } catch (err) {
       console.error('[CrawlerService] Failed to write crawler log to database:', err);
@@ -460,18 +578,22 @@ export class CrawlerService {
    */
   private async getDynamicCrawlBudget(force: boolean): Promise<number> {
     const defaultMax = config.firecrawl.maxItemsPerRun; // default is 3
-    
+
     try {
       const usage = await this.firecrawlClient.getCreditUsage();
       if (!usage) {
-        console.log(`[CrawlerService] Could not retrieve Firecrawl credit usage. Falling back to default budget: ${defaultMax}`);
+        console.log(
+          `[CrawlerService] Could not retrieve Firecrawl credit usage. Falling back to default budget: ${defaultMax}`,
+        );
         return defaultMax;
       }
 
       const { remainingCredits, billingPeriodEnd } = usage;
 
       if (!billingPeriodEnd) {
-        console.log(`[CrawlerService] Firecrawl did not return a billing period end. Falling back to default budget: ${defaultMax}`);
+        console.log(
+          `[CrawlerService] Firecrawl did not return a billing period end. Falling back to default budget: ${defaultMax}`,
+        );
         return defaultMax;
       }
 
@@ -487,13 +609,13 @@ export class CrawlerService {
       const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
       const aggregate = await this.prisma.crawlerLog.aggregate({
         _sum: {
-          creditsUsed: true
+          creditsUsed: true,
         },
         where: {
           timestamp: {
-            gte: oneDayAgo
-          }
-        }
+            gte: oneDayAgo,
+          },
+        },
       });
       const creditsUsedLast24h = aggregate._sum.creditsUsed || 0;
 
@@ -512,16 +634,25 @@ export class CrawlerService {
         return 0;
       }
 
-      // Each crawl run costs 1 credit for search listing URLs + 1 credit per listing details page.
-      // So N items cost N + 1 credits.
-      const itemsToScrape = Math.max(1, Math.floor(availableCreditsToday - 1));
-      
+      // Worst case per listing: 1 raw HTML scrape + 5 for the JSON fallback.
+      // Budget against the worst case so the monthly cap stays a hard limit.
+      const maxDetailCost = FIRECRAWL_CREDIT_COSTS.scrape + FIRECRAWL_CREDIT_COSTS.jsonExtraction;
+      const itemsToScrape = Math.max(
+        1,
+        Math.floor((availableCreditsToday - FIRECRAWL_CREDIT_COSTS.scrape) / maxDetailCost),
+      );
+
       // Cap at the configured max to prevent too many scrapes in a single run
       const finalItemsCount = Math.min(config.firecrawl.maxItemsPerRun, itemsToScrape);
-      console.log(`[CrawlerService] Dynamic crawl budget allowed items to scrape: ${finalItemsCount}`);
+      console.log(
+        `[CrawlerService] Dynamic crawl budget allowed items to scrape: ${finalItemsCount}`,
+      );
       return finalItemsCount;
     } catch (err) {
-      console.error('[CrawlerService] Error calculating dynamic crawl budget, falling back to default:', err);
+      console.error(
+        '[CrawlerService] Error calculating dynamic crawl budget, falling back to default:',
+        err,
+      );
       return defaultMax;
     }
   }

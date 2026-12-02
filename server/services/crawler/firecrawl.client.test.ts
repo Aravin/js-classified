@@ -69,7 +69,7 @@ describe('FirecrawlClient (v2 API)', () => {
     const client = new FirecrawlClient('test-key');
 
     await expect(
-      client.scrapeAndExtract('https://example.com', { type: 'object' })
+      client.scrapeAndExtract('https://example.com', { type: 'object' }),
     ).rejects.toThrow('did not return structured JSON');
   });
 
@@ -83,7 +83,7 @@ describe('FirecrawlClient (v2 API)', () => {
     const client = new FirecrawlClient('test-key');
 
     await expect(client.scrape('https://example.com')).rejects.toThrow(
-      'Firecrawl scrape request failed (429): rate limited'
+      'Firecrawl scrape request failed (429): rate limited',
     );
   });
 

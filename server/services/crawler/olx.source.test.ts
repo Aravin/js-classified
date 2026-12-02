@@ -27,12 +27,16 @@ Check out these cars:
 [Swift 2018](https://www.olx.in/item/maruti-suzuki-swift-iid-123)
 [Honda City](https://www.olx.in/item/honda-city-2020-iid-456)
 [Swift 2018 again](/item/maruti-suzuki-swift-iid-123)
-          `
-        }
+          `,
+        },
       });
 
-      const urls = await source.getListingUrls('https://www.olx.in/chennai/cars', 10);
+      const { data: urls, creditsUsed } = await source.getListingUrls(
+        'https://www.olx.in/chennai/cars',
+        10,
+      );
 
+      expect(creditsUsed).toBe(1);
       expect(urls).toHaveLength(2);
       expect(urls).toContain('https://www.olx.in/item/maruti-suzuki-swift-iid-123');
       expect(urls).toContain('https://www.olx.in/item/honda-city-2020-iid-456');
@@ -46,25 +50,33 @@ Check out these cars:
 /item/car-b-iid-2
 /item/car-c-iid-3
 /item/car-d-iid-4
-          `
-        }
+          `,
+        },
       });
 
-      const urls = await source.getListingUrls('https://www.olx.in/chennai/cars', 2);
+      const { data: urls, creditsUsed } = await source.getListingUrls(
+        'https://www.olx.in/chennai/cars',
+        2,
+      );
+      expect(creditsUsed).toBe(1);
       expect(urls).toHaveLength(2);
     });
 
     it('returns empty array when scrape fails', async () => {
       client.scrape = vi.fn().mockRejectedValue(new Error('network error'));
-      const urls = await source.getListingUrls('https://www.olx.in/chennai/cars', 10);
+      const { data: urls, creditsUsed } = await source.getListingUrls(
+        'https://www.olx.in/chennai/cars',
+        10,
+      );
+      expect(creditsUsed).toBe(0);
       expect(urls).toEqual([]);
     });
 
     it('returns empty array when markdown has no OLX item URLs', async () => {
       client.scrape = vi.fn().mockResolvedValue({
-        data: { markdown: 'No listings found on this page.' }
+        data: { markdown: 'No listings found on this page.' },
       });
-      const urls = await source.getListingUrls('https://www.olx.in/chennai/cars', 10);
+      const { data: urls } = await source.getListingUrls('https://www.olx.in/chennai/cars', 10);
       expect(urls).toEqual([]);
     });
   });
@@ -83,24 +95,25 @@ Check out these cars:
         price: 450000,
         images: ['https://img.olx.in/swift1.jpg'],
         url: listingUrl,
-        id: '123'
+        id: '123',
       });
 
       client.scrape = vi.fn().mockResolvedValue({
         data: {
-          rawHtml: `<script type="application/ld+json">${jsonLd}</script>`
-        }
+          rawHtml: `<script type="application/ld+json">${jsonLd}</script>`,
+        },
       });
 
       const result = await source.getListingDetails(listingUrl, 'Chennai', 'car');
 
-      expect(result.title).toBe('Maruti Suzuki Swift 2018');
-      expect(result.description).toBe('Single owner, excellent condition.');
-      expect(result.price).toBe(450000);
-      expect(result.images).toContain('https://img.olx.in/swift1.jpg');
-      expect(result.externalLink).toBe(listingUrl);
-      expect(result.locationName).toBe('Chennai');
-      expect(result.categorySlug).toBe('car');
+      expect(result.creditsUsed).toBe(1);
+      expect(result.data.title).toBe('Maruti Suzuki Swift 2018');
+      expect(result.data.description).toBe('Single owner, excellent condition.');
+      expect(result.data.price).toBe(450000);
+      expect(result.data.images).toContain('https://img.olx.in/swift1.jpg');
+      expect(result.data.externalLink).toBe(listingUrl);
+      expect(result.data.locationName).toBe('Chennai');
+      expect(result.data.categorySlug).toBe('car');
     });
 
     it('extracts listing from Open Graph meta tags when JSON-LD is absent', async () => {
@@ -116,18 +129,18 @@ Check out these cars:
         </html>
       `;
       client.scrape = vi.fn().mockResolvedValue({
-        data: { rawHtml: html }
+        data: { rawHtml: html },
       });
 
       const result = await source.getListingDetails(
         'https://www.olx.in/item/iphone-15-pro-max-iid-999',
         'Mumbai',
-        'mobile-phones'
+        'mobile-phones',
       );
 
-      expect(result.title).toBe('iPhone 15 Pro Max');
-      expect(result.price).toBe(85000);
-      expect(result.images).toContain('https://img.olx.in/iphone.jpg');
+      expect(result.data.title).toBe('iPhone 15 Pro Max');
+      expect(result.data.price).toBe(85000);
+      expect(result.data.images).toContain('https://img.olx.in/iphone.jpg');
     });
 
     it('strips OLX brand suffix from og:title', async () => {
@@ -140,21 +153,21 @@ Check out these cars:
         </head></html>
       `;
       client.scrape = vi.fn().mockResolvedValue({
-        data: { rawHtml: html }
+        data: { rawHtml: html },
       });
 
       const result = await source.getListingDetails(
         'https://www.olx.in/item/honda-city-2022-iid-500',
         'Delhi',
-        'car'
+        'car',
       );
 
-      expect(result.title).toBe('Honda City 2022');
+      expect(result.data.title).toBe('Honda City 2022');
     });
 
     it('requests unmodified HTML so JSON-LD and meta tags survive cleaning', async () => {
       client.scrape = vi.fn().mockResolvedValue({
-        data: { rawHtml: '<html></html>' }
+        data: { rawHtml: '<html></html>' },
       });
       client.scrapeAndExtract = vi.fn().mockRejectedValue(new Error('stop'));
 
@@ -166,24 +179,25 @@ Check out these cars:
     it('falls through to LLM extraction when HTML metadata is insufficient', async () => {
       // scrape returns empty HTML → metadata extraction returns null
       client.scrape = vi.fn().mockResolvedValue({
-        data: { rawHtml: '<html></html>' }
+        data: { rawHtml: '<html></html>' },
       });
       // LLM extraction succeeds
       client.scrapeAndExtract = vi.fn().mockResolvedValue({
         title: 'Samsung S23 Ultra',
         description: 'Mint condition phone',
         price: 70000,
-        images: ['https://img.olx.in/samsung.jpg']
+        images: ['https://img.olx.in/samsung.jpg'],
       });
 
       const result = await source.getListingDetails(
         'https://www.olx.in/item/samsung-s23-ultra-iid-789',
         'Hyderabad',
-        'mobile-phones'
+        'mobile-phones',
       );
 
-      expect(result.title).toBe('Samsung S23 Ultra');
-      expect(result.price).toBe(70000);
+      expect(result.creditsUsed).toBe(6);
+      expect(result.data.title).toBe('Samsung S23 Ultra');
+      expect(result.data.price).toBe(70000);
       expect(client.scrapeAndExtract).toHaveBeenCalledOnce();
     });
   });
@@ -202,7 +216,9 @@ Check out these cars:
 
     it('throws when LLM extraction also fails', async () => {
       client.scrapeAndExtract = vi.fn().mockRejectedValue(new Error('LLM error'));
-      await expect(source.getListingDetails(listingUrl, 'Chennai', 'mobile-phones')).rejects.toThrow();
+      await expect(
+        source.getListingDetails(listingUrl, 'Chennai', 'mobile-phones'),
+      ).rejects.toThrow();
     });
 
     it('throws when LLM returns no valid image URLs', async () => {
@@ -210,11 +226,11 @@ Check out these cars:
         title: 'OnePlus Nord CE',
         description: 'Good phone',
         price: 18000,
-        images: [] // empty
+        images: [], // empty
       });
-      await expect(source.getListingDetails(listingUrl, 'Chennai', 'mobile-phones')).rejects.toThrow(
-        'No valid listing images found'
-      );
+      await expect(
+        source.getListingDetails(listingUrl, 'Chennai', 'mobile-phones'),
+      ).rejects.toThrow('No valid listing images found');
     });
 
     it('throws when LLM returns incomplete data (missing title)', async () => {
@@ -222,34 +238,36 @@ Check out these cars:
         title: '',
         description: 'Good phone',
         price: 18000,
-        images: ['https://img.olx.in/phone.jpg']
+        images: ['https://img.olx.in/phone.jpg'],
       });
-      await expect(source.getListingDetails(listingUrl, 'Chennai', 'mobile-phones')).rejects.toThrow();
+      await expect(
+        source.getListingDetails(listingUrl, 'Chennai', 'mobile-phones'),
+      ).rejects.toThrow();
     });
 
     it('filters out placeholder and icon image URLs from LLM results', async () => {
       client.scrape = vi.fn().mockResolvedValue({
-        data: { html: '<html></html>', markdown: '' }
+        data: { html: '<html></html>', markdown: '' },
       });
       client.scrapeAndExtract = vi.fn().mockResolvedValue({
         title: 'OnePlus Nord CE',
         description: 'Good phone',
         price: 18000,
         images: [
-          'https://img.olx.in/phone.jpg',         // valid
-          'https://img.olx.in/placeholder.gif',    // filtered: contains "placeholder"
-          'https://img.olx.in/logo.png',           // filtered: contains "logo"
-          'https://img.olx.in/spinner.gif',        // filtered: contains "spinner"
-          '/relative/path/image.jpg',              // filtered: relative URL
-        ]
+          'https://img.olx.in/phone.jpg', // valid
+          'https://img.olx.in/placeholder.gif', // filtered: contains "placeholder"
+          'https://img.olx.in/logo.png', // filtered: contains "logo"
+          'https://img.olx.in/spinner.gif', // filtered: contains "spinner"
+          '/relative/path/image.jpg', // filtered: relative URL
+        ],
       });
 
       const result = await source.getListingDetails(
         'https://www.olx.in/item/oneplus-nord-iid-400',
         'Chennai',
-        'mobile-phones'
+        'mobile-phones',
       );
-      expect(result.images).toEqual(['https://img.olx.in/phone.jpg']);
+      expect(result.data.images).toEqual(['https://img.olx.in/phone.jpg']);
     });
   });
 
@@ -261,21 +279,21 @@ Check out these cars:
     it('rejects LLM extraction when title has no token overlap with listing URL', async () => {
       // "Washing Machine" has zero token overlap with "maruti-suzuki-swift-iid-123" → looks like a recommended listing
       client.scrape = vi.fn().mockResolvedValue({
-        data: { html: '<html></html>', markdown: '' }
+        data: { html: '<html></html>', markdown: '' },
       });
       client.scrapeAndExtract = vi.fn().mockResolvedValue({
         title: 'LG Washing Machine Double Door',
         description: 'In good working condition',
         price: 15000,
-        images: ['https://img.olx.in/washer.jpg']
+        images: ['https://img.olx.in/washer.jpg'],
       });
 
       await expect(
         source.getListingDetails(
           'https://www.olx.in/item/maruti-suzuki-swift-iid-123',
           'Chennai',
-          'car'
-        )
+          'car',
+        ),
       ).rejects.toThrow(/does not appear to belong/i);
     });
 
@@ -285,15 +303,15 @@ Check out these cars:
         title: 'Maruti Suzuki Swift 2018 Petrol',
         description: 'Single owner',
         price: 400000,
-        images: ['https://img.olx.in/swift.jpg']
+        images: ['https://img.olx.in/swift.jpg'],
       });
 
       const result = await source.getListingDetails(
         'https://www.olx.in/item/maruti-suzuki-swift-iid-123',
         'Chennai',
-        'car'
+        'car',
       );
-      expect(result.title).toBe('Maruti Suzuki Swift 2018 Petrol');
+      expect(result.data.title).toBe('Maruti Suzuki Swift 2018 Petrol');
     });
   });
 });

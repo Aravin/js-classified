@@ -1,5 +1,5 @@
-import { CrawledListing, CrawlerSource } from './crawler.interface';
-import { FirecrawlClient } from './firecrawl.client';
+import { CrawledListing, CrawlerSource, CrawlerSourceResult } from './crawler.interface';
+import { FIRECRAWL_CREDIT_COSTS, FirecrawlClient } from './firecrawl.client';
 
 export class OlxCrawlerSource implements CrawlerSource {
   name = 'OLX India';
@@ -14,17 +14,17 @@ export class OlxCrawlerSource implements CrawlerSource {
    * Scrapes an OLX category page and extracts item detail page URLs.
    * Uses 1 credit for standard markdown scraping.
    */
-  async getListingUrls(categoryUrl: string, limit: number): Promise<string[]> {
+  async getListingUrls(categoryUrl: string, limit: number): Promise<CrawlerSourceResult<string[]>> {
     console.log(`[OlxCrawlerSource] Scraping listing URLs from: ${categoryUrl}`);
-    
+
     try {
       const result = await this.client.scrape(categoryUrl, ['markdown']);
       const markdown = result.data?.markdown || '';
-      
+
       // OLX item URLs follow the pattern /item/<title>-iid-<id>
       const olxItemRegex = /\/item\/[a-zA-Z0-9-]*iid-\d+/g;
       const matches: string[] = markdown.match(olxItemRegex) || [];
-      
+
       // Deduplicate and resolve relative paths
       const uniqueUrls = Array.from(new Set<string>(matches)).map((url: string) => {
         if (url.startsWith('/')) {
@@ -33,68 +33,90 @@ export class OlxCrawlerSource implements CrawlerSource {
         return url;
       });
 
-      console.log(`[OlxCrawlerSource] Found ${uniqueUrls.length} unique listing links. Limiting to ${limit}.`);
-      return uniqueUrls.slice(0, limit);
+      console.log(
+        `[OlxCrawlerSource] Found ${uniqueUrls.length} unique listing links. Limiting to ${limit}.`,
+      );
+      return {
+        data: uniqueUrls.slice(0, limit),
+        creditsUsed: FIRECRAWL_CREDIT_COSTS.scrape,
+      };
     } catch (error) {
       console.error('[OlxCrawlerSource] Failed to fetch listing URLs:', error);
-      return [];
+      return { data: [], creditsUsed: 0 };
     }
   }
 
   /**
    * Scrapes an OLX listing detail page and extracts structured data using Firecrawl's LLM extraction.
-   * Uses 1 credit (standard LLM-extract).
+   * Costs 1 credit when the page's embedded metadata is sufficient, or 6 credits
+   * (1 raw HTML scrape + 5 JSON extraction) when it falls back to the LLM.
    */
-  async getListingDetails(listingUrl: string, locationName: string, categorySlug: string): Promise<CrawledListing> {
+  async getListingDetails(
+    listingUrl: string,
+    locationName: string,
+    categorySlug: string,
+  ): Promise<CrawlerSourceResult<CrawledListing>> {
     console.log(`[OlxCrawlerSource] Scraping listing details from: ${listingUrl}`);
 
     const listingId = this.extractListingId(listingUrl);
+    let creditsUsed = 0;
 
     try {
       // `html` is cleaned by Firecrawl (script/meta/head tags stripped), which
       // removes the JSON-LD and Open Graph tags this parser relies on. Request
       // the unmodified HTML instead.
       const scraped = await this.client.scrape(listingUrl, ['rawHtml']);
+      creditsUsed += FIRECRAWL_CREDIT_COSTS.scrape;
       const html = scraped.data?.rawHtml || '';
       const metadataListing = this.extractListingFromHtml(html, listingUrl, listingId);
 
       if (metadataListing) {
         return {
-          ...metadataListing,
-          externalLink: listingUrl,
-          locationName,
-          categorySlug,
+          data: {
+            ...metadataListing,
+            externalLink: listingUrl,
+            locationName,
+            categorySlug,
+          },
+          creditsUsed,
         };
       }
     } catch (error) {
-      console.warn(`[OlxCrawlerSource] Metadata extraction failed for ${listingUrl}; falling back to structured extraction.`, error);
+      console.warn(
+        `[OlxCrawlerSource] Metadata extraction failed for ${listingUrl}; falling back to structured extraction.`,
+        error,
+      );
     }
 
     const schema = {
       type: 'object',
       properties: {
-        title: { 
-          type: 'string', 
-          description: 'The title or name of the item being sold, e.g. "Maruti Suzuki Swift 2018 Petrol" or "iPhone 13 Pro 128GB"' 
+        title: {
+          type: 'string',
+          description:
+            'The title or name of the item being sold, e.g. "Maruti Suzuki Swift 2018 Petrol" or "iPhone 13 Pro 128GB"',
         },
-        description: { 
-          type: 'string', 
-          description: 'The full detailed description of the item including condition, features, usage, reason for selling, etc.' 
+        description: {
+          type: 'string',
+          description:
+            'The full detailed description of the item including condition, features, usage, reason for selling, etc.',
         },
-        price: { 
-          type: 'number', 
-          description: 'The final price in Rupees. Convert formatting strings (like "₹ 4,50,000") to a clean number (like 450000)' 
+        price: {
+          type: 'number',
+          description:
+            'The final price in Rupees. Convert formatting strings (like "₹ 4,50,000") to a clean number (like 450000)',
         },
         images: {
           type: 'array',
           items: { type: 'string' },
-          description: 'List of absolute image URLs representing the photos of the product/item'
-        }
+          description: 'List of absolute image URLs representing the photos of the product/item',
+        },
       },
-      required: ['title', 'description', 'price', 'images']
+      required: ['title', 'description', 'price', 'images'],
     };
 
-    const extractionPrompt = 'Extract only the main OLX classified ad represented by the current page URL, not recommended ads, related ads, seller profile content, navigation, or nearby listings. Return the main ad title, main ad description, price as a number, and only the real high-resolution product photo URLs for that same main ad. Ignore placeholders, pixel trackers, loading spinners, icons, logos, and images from recommended listings. Ensure image URLs are complete and absolute.';
+    const extractionPrompt =
+      'Extract only the main OLX classified ad represented by the current page URL, not recommended ads, related ads, seller profile content, navigation, or nearby listings. Return the main ad title, main ad description, price as a number, and only the real high-resolution product photo URLs for that same main ad. Ignore placeholders, pixel trackers, loading spinners, icons, logos, and images from recommended listings. Ensure image URLs are complete and absolute.';
 
     try {
       const data = await this.client.scrapeAndExtract<{
@@ -103,6 +125,7 @@ export class OlxCrawlerSource implements CrawlerSource {
         price: number;
         images: string[];
       }>(listingUrl, schema, extractionPrompt);
+      creditsUsed += FIRECRAWL_CREDIT_COSTS.jsonExtraction;
 
       if (!data.title || !data.description || typeof data.price !== 'number') {
         throw new Error('Incomplete structured data received from Firecrawl extraction.');
@@ -123,20 +146,27 @@ export class OlxCrawlerSource implements CrawlerSource {
       }
 
       if (this.looksLikeRecommendation(title, listingUrl)) {
-        throw new Error(`Extracted title does not appear to belong to listing URL ${listingUrl}: ${title}`);
+        throw new Error(
+          `Extracted title does not appear to belong to listing URL ${listingUrl}: ${title}`,
+        );
       }
 
       return {
-        title,
-        description,
-        price: data.price,
-        images: cleanImages,
-        externalLink: listingUrl,
-        locationName,
-        categorySlug,
+        data: {
+          title,
+          description,
+          price: data.price,
+          images: cleanImages,
+          externalLink: listingUrl,
+          locationName,
+          categorySlug,
+        },
+        creditsUsed,
       };
     } catch (error) {
       console.error(`[OlxCrawlerSource] Failed to extract details for ${listingUrl}:`, error);
+      // Surface credits already spent so the caller can still account for them.
+      (error as Error & { creditsUsed?: number }).creditsUsed = creditsUsed;
       throw error;
     }
   }
@@ -145,21 +175,37 @@ export class OlxCrawlerSource implements CrawlerSource {
     return url.match(/iid-(\d+)/)?.[1] || null;
   }
 
-  private extractListingFromHtml(html: string, listingUrl: string, listingId: string | null): Omit<CrawledListing, 'externalLink' | 'locationName' | 'categorySlug'> | null {
+  private extractListingFromHtml(
+    html: string,
+    listingUrl: string,
+    listingId: string | null,
+  ): Omit<CrawledListing, 'externalLink' | 'locationName' | 'categorySlug'> | null {
     const jsonObjects = this.extractJsonObjects(html);
     const candidates = jsonObjects
-      .flatMap(obj => this.flattenObjects(obj))
-      .map(obj => this.normalizeCandidate(obj))
-      .filter((candidate): candidate is Omit<CrawledListing, 'externalLink' | 'locationName' | 'categorySlug'> & { sourceUrl?: string; id?: string } => !!candidate);
+      .flatMap((obj) => this.flattenObjects(obj))
+      .map((obj) => this.normalizeCandidate(obj))
+      .filter(
+        (
+          candidate,
+        ): candidate is Omit<CrawledListing, 'externalLink' | 'locationName' | 'categorySlug'> & {
+          sourceUrl?: string;
+          id?: string;
+        } => !!candidate,
+      );
 
-    const matchingCandidate = candidates.find(candidate => {
+    const matchingCandidate = candidates.find((candidate) => {
       const source = `${candidate.sourceUrl || ''} ${candidate.id || ''}`;
       return (listingId && source.includes(listingId)) || source.includes(listingUrl);
     });
 
     const candidate = matchingCandidate;
     if (candidate) {
-      const { sourceUrl, id, ...listing } = candidate;
+      const listing = {
+        title: candidate.title,
+        description: candidate.description,
+        price: candidate.price,
+        images: candidate.images,
+      };
       if (!this.looksLikeRecommendation(listing.title, listingUrl)) {
         return listing;
       }
@@ -167,20 +213,27 @@ export class OlxCrawlerSource implements CrawlerSource {
 
     const title = this.cleanText(
       this.readMeta(html, 'og:title') ||
-      this.readMeta(html, 'twitter:title') ||
-      this.readTag(html, 'title')
+        this.readMeta(html, 'twitter:title') ||
+        this.readTag(html, 'title'),
     );
     const description = this.cleanText(
       this.readMeta(html, 'og:description') ||
-      this.readMeta(html, 'description') ||
-      this.readMeta(html, 'twitter:description')
+        this.readMeta(html, 'description') ||
+        this.readMeta(html, 'twitter:description'),
     );
     const image = this.readMeta(html, 'og:image') || this.readMeta(html, 'twitter:image');
-    const priceText = this.readMeta(html, 'product:price:amount') || html.match(/₹\s?[\d,]+/)?.[0] || '';
+    const priceText =
+      this.readMeta(html, 'product:price:amount') || html.match(/₹\s?[\d,]+/)?.[0] || '';
     const price = this.parsePrice(priceText);
     const images = this.cleanImageUrls(image ? [image] : []);
 
-    if (title && description && price !== null && images.length > 0 && !this.looksLikeRecommendation(title, listingUrl)) {
+    if (
+      title &&
+      description &&
+      price !== null &&
+      images.length > 0 &&
+      !this.looksLikeRecommendation(title, listingUrl)
+    ) {
       return { title, description, price, images };
     }
 
@@ -189,7 +242,8 @@ export class OlxCrawlerSource implements CrawlerSource {
 
   private extractJsonObjects(html: string): unknown[] {
     const objects: unknown[] = [];
-    const scriptRegex = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+    const scriptRegex =
+      /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
     let match: RegExpExecArray | null;
 
     while ((match = scriptRegex.exec(html)) !== null) {
@@ -200,7 +254,9 @@ export class OlxCrawlerSource implements CrawlerSource {
       }
     }
 
-    const nextDataMatch = html.match(/<script[^>]*id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
+    const nextDataMatch = html.match(
+      /<script[^>]*id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i,
+    );
     if (nextDataMatch) {
       try {
         objects.push(JSON.parse(this.decodeHtml(nextDataMatch[1].trim())));
@@ -215,20 +271,26 @@ export class OlxCrawlerSource implements CrawlerSource {
   private flattenObjects(value: unknown, depth = 0): Record<string, any>[] {
     if (depth > 8 || value === null || typeof value !== 'object') return [];
     if (Array.isArray(value)) {
-      return value.flatMap(item => this.flattenObjects(item, depth + 1));
+      return value.flatMap((item) => this.flattenObjects(item, depth + 1));
     }
 
     const objectValue = value as Record<string, any>;
     return [
       objectValue,
-      ...Object.values(objectValue).flatMap(child => this.flattenObjects(child, depth + 1))
+      ...Object.values(objectValue).flatMap((child) => this.flattenObjects(child, depth + 1)),
     ];
   }
 
-  private normalizeCandidate(obj: Record<string, any>): (Omit<CrawledListing, 'externalLink' | 'locationName' | 'categorySlug'> & { sourceUrl?: string; id?: string }) | null {
+  private normalizeCandidate(obj: Record<string, any>):
+    | (Omit<CrawledListing, 'externalLink' | 'locationName' | 'categorySlug'> & {
+        sourceUrl?: string;
+        id?: string;
+      })
+    | null {
     const rawTitle = obj.title || obj.name;
     const rawDescription = obj.description;
-    const rawPrice = obj.price || obj.priceValue || obj.offers?.price || obj.offers?.priceSpecification?.price;
+    const rawPrice =
+      obj.price || obj.priceValue || obj.offers?.price || obj.offers?.priceSpecification?.price;
     const rawImages = obj.images || obj.image || obj.photos || obj.pictures;
 
     const title = this.cleanText(typeof rawTitle === 'string' ? rawTitle : '');
@@ -254,7 +316,7 @@ export class OlxCrawlerSource implements CrawlerSource {
     if (!value) return [];
     if (typeof value === 'string') return [value];
     if (Array.isArray(value)) {
-      return value.flatMap(item => {
+      return value.flatMap((item) => {
         if (typeof item === 'string') return [item];
         if (item && typeof item === 'object') {
           const objectItem = item as Record<string, unknown>;
@@ -271,15 +333,22 @@ export class OlxCrawlerSource implements CrawlerSource {
   }
 
   private cleanImageUrls(images: string[]): string[] {
-    return Array.from(new Set(images
-        .map(img => img.trim())
-        .filter(img => img.startsWith('http://') || img.startsWith('https://'))
-        .filter(img => !/placeholder|spinner|loader|pixel|tracking|logo|icon/i.test(img))));
+    return Array.from(
+      new Set(
+        images
+          .map((img) => img.trim())
+          .filter((img) => img.startsWith('http://') || img.startsWith('https://'))
+          .filter((img) => !/placeholder|spinner|loader|pixel|tracking|logo|icon/i.test(img)),
+      ),
+    );
   }
 
   private readMeta(html: string, name: string): string {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(`<meta[^>]+(?:property|name)=["']${escaped}["'][^>]+content=["']([^"']+)["'][^>]*>|<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${escaped}["'][^>]*>`, 'i');
+    const regex = new RegExp(
+      `<meta[^>]+(?:property|name)=["']${escaped}["'][^>]+content=["']([^"']+)["'][^>]*>|<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${escaped}["'][^>]*>`,
+      'i',
+    );
     const match = html.match(regex);
     return this.decodeHtml(match?.[1] || match?.[2] || '');
   }
@@ -316,8 +385,25 @@ export class OlxCrawlerSource implements CrawlerSource {
 
   private looksLikeRecommendation(title: string, listingUrl: string): boolean {
     const ignoredTokens = new Set([
-      'item', 'iid', 'used', 'in', 'mobile', 'phones', 'phone', 'car', 'cars', 'chennai',
-      'hyderabad', 'bengaluru', 'bangalore', 'mumbai', 'delhi', 'olx', 'india', 'c1453', 'c84'
+      'item',
+      'iid',
+      'used',
+      'in',
+      'mobile',
+      'phones',
+      'phone',
+      'car',
+      'cars',
+      'chennai',
+      'hyderabad',
+      'bengaluru',
+      'bangalore',
+      'mumbai',
+      'delhi',
+      'olx',
+      'india',
+      'c1453',
+      'c84',
     ]);
 
     const tokenize = (value: string) =>

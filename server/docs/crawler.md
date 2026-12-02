@@ -138,10 +138,15 @@ The production deploy in `server/cloudbuild.yaml` now upserts the crawl and clea
 
 ## 🧠 Core Crawler Logics
 
-1. **Credit Safeguard**: The service checks all successful runs in the current calendar month. If the sum of credits used is greater than or equal to `FIRECRAWL_MONTHLY_LIMIT`, the crawl is aborted.
-2. **Round-Robin Target Selection**: On each run, the crawler queries the `crawlerLog` table and selects the target (e.g. `Chennai - car`, `Delhi - mobile-phones`) that hasn't been crawled for the longest time.
-3. **24-Hour limit**: Once the target is selected, if its last successful crawl occurred less than 24 hours ago, the crawler skips target scraping to avoid excessive page accesses and credit spend.
-4. **Skip & Update Logic**:
+1. **Credit Accounting**: Every run logs the Firecrawl credits it actually consumed (not just the number of requests). Firecrawl v2 costs used by the crawler:
+   - Category page markdown scrape: **1 credit**.
+   - Listing detail page parsed from embedded JSON-LD/OpenGraph: **1 credit** (raw HTML scrape).
+   - Listing detail page that falls back to LLM extraction: **6 credits** (1 raw HTML scrape + 5 JSON extraction).
+   - The daily budget assumes the worst case (6 credits/listing) so `FIRECRAWL_MONTHLY_LIMIT` remains a hard cap.
+2. **Credit Safeguard**: The service checks all successful runs in the current calendar month. If the sum of credits used is greater than or equal to `FIRECRAWL_MONTHLY_LIMIT`, the crawl is aborted.
+3. **Round-Robin Target Selection**: On each run, the crawler queries the `crawlerLog` table and selects the target (e.g. `Chennai - car`, `Delhi - mobile-phones`) that hasn't been crawled for the longest time.
+4. **24-Hour limit**: Once the target is selected, if its last successful crawl occurred less than 24 hours ago, the crawler skips target scraping to avoid excessive page accesses and credit spend.
+5. **Skip & Update Logic**:
    - The crawler fetches the listing links from the category page.
    - For each listing (up to `FIRECRAWL_MAX_ITEMS_PER_RUN`), it scrapes details using Firecrawl.
    - If the listing already exists in the database (resolved via unique `externalLink`), it compares the title, description, and price:

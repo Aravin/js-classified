@@ -11,30 +11,31 @@ vi.mock('../image.service', () => {
       prepareUploads: vi.fn().mockResolvedValue([
         {
           path: 'https://res.cloudinary.com/demo/image/upload/v1/classified/test.jpg',
-          thumbnailPath: 'https://res.cloudinary.com/demo/image/upload/c_fill,h_300,q_80,w_300/v1/classified/test.webp',
+          thumbnailPath:
+            'https://res.cloudinary.com/demo/image/upload/c_fill,h_300,q_80,w_300/v1/classified/test.webp',
           order: 0,
-          publicId: 'classified/test'
-        }
+          publicId: 'classified/test',
+        },
       ]),
       createImageRecords: vi.fn().mockResolvedValue([]),
       deleteStoredImagesByUrls: vi.fn().mockResolvedValue(undefined),
-      uploadImages: vi.fn().mockResolvedValue([])
-    }
+      uploadImages: vi.fn().mockResolvedValue([]),
+    },
   };
 });
 
 vi.mock('../../utils/watermark', () => {
   return {
-    applyWatermark: vi.fn().mockImplementation(async (buf) => buf)
+    applyWatermark: vi.fn().mockImplementation(async (buf) => buf),
   };
 });
 
 // Mock global fetch for downloading images
-const mockFetch = vi.fn().mockImplementation(() => 
+const mockFetch = vi.fn().mockImplementation(() =>
   Promise.resolve({
     ok: true,
-    arrayBuffer: () => Promise.resolve(new ArrayBuffer(10000))
-  } as any)
+    arrayBuffer: () => Promise.resolve(new ArrayBuffer(10000)),
+  } as any),
 );
 global.fetch = mockFetch;
 
@@ -47,7 +48,7 @@ describe('CrawlerService', () => {
     // Mock FirecrawlClient getCreditUsage
     FirecrawlClient.prototype.getCreditUsage = vi.fn().mockResolvedValue({
       remainingCredits: 500,
-      billingPeriodEnd: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString()
+      billingPeriodEnd: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString(),
     });
 
     // Mock prisma client
@@ -55,16 +56,16 @@ describe('CrawlerService', () => {
       crawlerLog: {
         aggregate: vi.fn().mockResolvedValue({ _sum: { creditsUsed: 10 } }),
         groupBy: vi.fn().mockResolvedValue([]),
-        create: vi.fn().mockResolvedValue({})
+        create: vi.fn().mockResolvedValue({}),
       },
       location: {
-        findFirst: vi.fn().mockResolvedValue({ id: 1, name: 'Chennai' })
+        findFirst: vi.fn().mockResolvedValue({ id: 1, name: 'Chennai' }),
       },
       category: {
-        findUnique: vi.fn().mockResolvedValue({ id: 2, slug: 'car' })
+        findUnique: vi.fn().mockResolvedValue({ id: 2, slug: 'car' }),
       },
       user: {
-        findUnique: vi.fn().mockResolvedValue({ id: 9, userId: 'system-crawler' })
+        findUnique: vi.fn().mockResolvedValue({ id: 9, userId: 'system-crawler' }),
       },
       $transaction: vi.fn().mockImplementation(async (input: any) => {
         if (typeof input === 'function') {
@@ -76,12 +77,12 @@ describe('CrawlerService', () => {
         findMany: vi.fn().mockResolvedValue([]),
         findUnique: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue({ id: 101, title: 'Temp' }),
-        update: vi.fn().mockResolvedValue({})
+        update: vi.fn().mockResolvedValue({}),
       },
       image: {
         create: vi.fn().mockResolvedValue({}),
-        deleteMany: vi.fn().mockResolvedValue({})
-      }
+        deleteMany: vi.fn().mockResolvedValue({}),
+      },
     };
   });
 
@@ -89,13 +90,13 @@ describe('CrawlerService', () => {
     // Mock FirecrawlClient scrape response (category list)
     const mockScrape = vi.fn().mockResolvedValue({
       success: true,
-      data: { markdown: 'Listing: [Car](https://www.olx.in/item/maruti-suzuki-swift-iid-12345)' }
+      data: { markdown: 'Listing: [Car](https://www.olx.in/item/maruti-suzuki-swift-iid-12345)' },
     });
     const mockScrapeAndExtract = vi.fn().mockResolvedValue({
       title: 'Maruti Suzuki Swift 2018',
       description: 'Excellent condition, single owner',
       price: 450000,
-      images: ['https://example.com/car1.jpg']
+      images: ['https://example.com/car1.jpg'],
     });
 
     FirecrawlClient.prototype.scrape = mockScrape;
@@ -124,13 +125,13 @@ describe('CrawlerService', () => {
   it('should skip duplicate URLs when their content is not updated', async () => {
     const mockScrape = vi.fn().mockResolvedValue({
       success: true,
-      data: { markdown: 'Listing: [Car](https://www.olx.in/item/maruti-suzuki-swift-iid-12345)' }
+      data: { markdown: 'Listing: [Car](https://www.olx.in/item/maruti-suzuki-swift-iid-12345)' },
     });
     const mockScrapeAndExtract = vi.fn().mockResolvedValue({
       title: 'Maruti Suzuki Swift 2018',
       description: 'Excellent condition, single owner',
       price: 450000,
-      images: ['https://example.com/car1.jpg']
+      images: ['https://example.com/car1.jpg'],
     });
     FirecrawlClient.prototype.scrape = mockScrape;
     FirecrawlClient.prototype.scrapeAndExtract = mockScrapeAndExtract;
@@ -142,7 +143,7 @@ describe('CrawlerService', () => {
       title: 'Maruti Suzuki Swift 2018',
       description: 'Excellent condition, single owner',
       price: 450000,
-      images: [{ id: 10, path: 'https://example.com/car1.jpg' }]
+      images: [{ id: 10, path: 'https://example.com/car1.jpg' }],
     });
 
     const crawlerService = new CrawlerService(mockPrisma);
@@ -156,13 +157,13 @@ describe('CrawlerService', () => {
   it('should update listing if URL exists but content is changed', async () => {
     const mockScrape = vi.fn().mockResolvedValue({
       success: true,
-      data: { markdown: 'Listing: [Car](https://www.olx.in/item/maruti-suzuki-swift-iid-12345)' }
+      data: { markdown: 'Listing: [Car](https://www.olx.in/item/maruti-suzuki-swift-iid-12345)' },
     });
     const mockScrapeAndExtract = vi.fn().mockResolvedValue({
       title: 'Maruti Suzuki Swift 2018 (Updated)',
       description: 'Excellent condition, single owner',
       price: 430000, // Price updated
-      images: ['https://example.com/car_new.jpg']
+      images: ['https://example.com/car_new.jpg'],
     });
 
     FirecrawlClient.prototype.scrape = mockScrape;
@@ -175,7 +176,7 @@ describe('CrawlerService', () => {
       title: 'Maruti Suzuki Swift 2018',
       description: 'Excellent condition, single owner',
       price: 450000,
-      images: [{ id: 10, path: 'https://example.com/car1.jpg' }]
+      images: [{ id: 10, path: 'https://example.com/car1.jpg' }],
     });
 
     const crawlerService = new CrawlerService(mockPrisma);
@@ -186,16 +187,16 @@ describe('CrawlerService', () => {
     expect(mockPrisma.listing.update).toHaveBeenCalled();
   });
 
-  it('counts each detail scrape only once when processing fails after fetching listing details', async () => {
+  it('records the real Firecrawl cost of a failed detail write (1 category + 1 rawHtml + 5 JSON)', async () => {
     const mockScrape = vi.fn().mockResolvedValue({
       success: true,
-      data: { markdown: 'Listing: [Car](https://www.olx.in/item/maruti-suzuki-swift-iid-12345)' }
+      data: { markdown: 'Listing: [Car](https://www.olx.in/item/maruti-suzuki-swift-iid-12345)' },
     });
     const mockScrapeAndExtract = vi.fn().mockResolvedValue({
       title: 'Maruti Suzuki Swift 2018',
       description: 'Excellent condition, single owner',
       price: 450000,
-      images: ['https://example.com/car1.jpg']
+      images: ['https://example.com/car1.jpg'],
     });
 
     FirecrawlClient.prototype.scrape = mockScrape;
@@ -207,14 +208,18 @@ describe('CrawlerService', () => {
 
     expect(result.status).toBe('failed');
     expect(result.listingsAdded).toBe(0);
-    expect(result.creditsUsed).toBe(2);
+    // 1 credit for the category page, 1 for the raw HTML detail scrape, and
+    // 5 for the JSON extraction fallback.
+    expect(result.creditsUsed).toBe(7);
     expect(result.message).toContain('no successful listing processing');
-    expect(mockPrisma.crawlerLog.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({
-        status: 'FAILED',
-        creditsUsed: 2,
+    expect(mockPrisma.crawlerLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'FAILED',
+          creditsUsed: 7,
+        }),
       }),
-    }));
+    );
   });
 
   it('marks run as FAILED (not SUCCESS) when new listing has no valid images', async () => {
@@ -223,13 +228,13 @@ describe('CrawlerService', () => {
     // blocking the target for 24 hours even though no real work was done.
     const mockScrape = vi.fn().mockResolvedValue({
       success: true,
-      data: { markdown: 'Listing: [Car](https://www.olx.in/item/maruti-suzuki-swift-iid-12345)' }
+      data: { markdown: 'Listing: [Car](https://www.olx.in/item/maruti-suzuki-swift-iid-12345)' },
     });
     const mockScrapeAndExtract = vi.fn().mockResolvedValue({
       title: 'No-Image Car',
       description: 'No images returned by scraper',
       price: 100000,
-      images: [] // scraper returned no image URLs
+      images: [], // scraper returned no image URLs
     });
 
     FirecrawlClient.prototype.scrape = mockScrape;
@@ -239,8 +244,8 @@ describe('CrawlerService', () => {
     mockFetch.mockImplementation(() =>
       Promise.resolve({
         ok: true,
-        arrayBuffer: () => Promise.resolve(new ArrayBuffer(100)) // too small
-      } as any)
+        arrayBuffer: () => Promise.resolve(new ArrayBuffer(100)), // too small
+      } as any),
     );
 
     const crawlerService = new CrawlerService(mockPrisma);
@@ -250,9 +255,11 @@ describe('CrawlerService', () => {
     expect(result.status).toBe('failed');
     expect(result.listingsAdded).toBe(0);
     expect(mockPrisma.listing.create).not.toHaveBeenCalled();
-    expect(mockPrisma.crawlerLog.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ status: 'FAILED' })
-    }));
+    expect(mockPrisma.crawlerLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'FAILED' }),
+      }),
+    );
   });
 
   it('returns SUCCESS when at least one item succeeds even if others fail', async () => {
@@ -261,8 +268,8 @@ describe('CrawlerService', () => {
     mockFetch.mockImplementation(() =>
       Promise.resolve({
         ok: true,
-        arrayBuffer: () => Promise.resolve(new ArrayBuffer(10000))
-      } as any)
+        arrayBuffer: () => Promise.resolve(new ArrayBuffer(10000)),
+      } as any),
     );
 
     const mockScrape = vi.fn().mockResolvedValue({
@@ -271,30 +278,32 @@ describe('CrawlerService', () => {
         markdown: `
           /item/good-car-iid-100
           /item/bad-car-iid-200
-        `
-      }
+        `,
+      },
     });
 
     // scrapeAndExtract called once per listing
-    const mockScrapeAndExtract = vi.fn()
+    const mockScrapeAndExtract = vi
+      .fn()
       .mockResolvedValueOnce({
         title: 'Good Car',
         description: 'Excellent',
         price: 300000,
-        images: ['https://img.olx.in/good.jpg']
+        images: ['https://img.olx.in/good.jpg'],
       })
       .mockResolvedValueOnce({
         title: 'Bad Car',
         description: 'Will fail on write',
         price: 200000,
-        images: ['https://img.olx.in/bad.jpg']
+        images: ['https://img.olx.in/bad.jpg'],
       });
 
     FirecrawlClient.prototype.scrape = mockScrape;
     FirecrawlClient.prototype.scrapeAndExtract = mockScrapeAndExtract;
 
     // First transaction succeeds, second throws
-    mockPrisma.$transaction = vi.fn()
+    mockPrisma.$transaction = vi
+      .fn()
       .mockImplementationOnce(async (fn: any) => fn(mockPrisma))
       .mockRejectedValueOnce(new Error('DB write failed for bad car'));
 
@@ -304,9 +313,11 @@ describe('CrawlerService', () => {
     // At least 1 succeeded → run should be SUCCESS
     expect(result.status).toBe('success');
     expect(result.listingsAdded).toBe(1);
-    expect(mockPrisma.crawlerLog.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ status: 'SUCCESS' })
-    }));
+    expect(mockPrisma.crawlerLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'SUCCESS' }),
+      }),
+    );
   });
 
   it('repairs an existing listing that has no images (requiresRepair=true)', async () => {
@@ -314,19 +325,19 @@ describe('CrawlerService', () => {
     mockFetch.mockImplementation(() =>
       Promise.resolve({
         ok: true,
-        arrayBuffer: () => Promise.resolve(new ArrayBuffer(10000))
-      } as any)
+        arrayBuffer: () => Promise.resolve(new ArrayBuffer(10000)),
+      } as any),
     );
 
     const mockScrape = vi.fn().mockResolvedValue({
       success: true,
-      data: { markdown: 'Listing: [Car](https://www.olx.in/item/maruti-suzuki-swift-iid-12345)' }
+      data: { markdown: 'Listing: [Car](https://www.olx.in/item/maruti-suzuki-swift-iid-12345)' },
     });
     const mockScrapeAndExtract = vi.fn().mockResolvedValue({
       title: 'Maruti Suzuki Swift 2018',
       description: 'Excellent condition, single owner',
       price: 450000,
-      images: ['https://example.com/car1.jpg']
+      images: ['https://example.com/car1.jpg'],
     });
 
     FirecrawlClient.prototype.scrape = mockScrape;
@@ -339,7 +350,7 @@ describe('CrawlerService', () => {
       title: 'Maruti Suzuki Swift 2018',
       description: 'Excellent condition, single owner',
       price: 450000,
-      images: [] // no images → requiresRepair = true
+      images: [], // no images → requiresRepair = true
     });
 
     const crawlerService = new CrawlerService(mockPrisma);
@@ -354,7 +365,7 @@ describe('CrawlerService', () => {
     // Simulate budget: 500 credits / 15 days = ~33/day; last 24h used 50 → available < 2 → skip
     FirecrawlClient.prototype.getCreditUsage = vi.fn().mockResolvedValue({
       remainingCredits: 500,
-      billingPeriodEnd: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString()
+      billingPeriodEnd: new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString(),
     });
     // Simulate 50 credits used in last 24h (daily budget exhausted: 33 < 50)
     mockPrisma.crawlerLog.aggregate.mockResolvedValue({ _sum: { creditsUsed: 1000 } });
