@@ -51,8 +51,11 @@ export class OlxCrawlerSource implements CrawlerSource {
     const listingId = this.extractListingId(listingUrl);
 
     try {
-      const scraped = await this.client.scrape(listingUrl, ['html', 'markdown']);
-      const html = scraped.data?.html || '';
+      // `html` is cleaned by Firecrawl (script/meta/head tags stripped), which
+      // removes the JSON-LD and Open Graph tags this parser relies on. Request
+      // the unmodified HTML instead.
+      const scraped = await this.client.scrape(listingUrl, ['rawHtml']);
+      const html = scraped.data?.rawHtml || '';
       const metadataListing = this.extractListingFromHtml(html, listingUrl, listingId);
 
       if (metadataListing) {

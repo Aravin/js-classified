@@ -1,8 +1,15 @@
 import { config } from '../../config/config';
 
+/**
+ * A Firecrawl v2 output format. Plain strings select simple formats
+ * (e.g. 'markdown', 'html'); objects select parameterised formats
+ * (e.g. { type: 'json', prompt, schema }).
+ */
+export type FirecrawlFormat = string | { type: string; [key: string]: unknown };
+
 export class FirecrawlClient {
   private apiKey: string;
-  private baseUrl = 'https://api.firecrawl.dev/v1';
+  private baseUrl = 'https://api.firecrawl.dev/v2';
 
   constructor(apiKey?: string) {
     this.apiKey = apiKey || config.firecrawl.apiKey;
@@ -15,7 +22,7 @@ export class FirecrawlClient {
    * @param formats The desired formats (e.g. ['markdown', 'html']).
    * @returns The raw response from Firecrawl.
    */
-  async scrape(url: string, formats: string[] = ['markdown']): Promise<any> {
+  async scrape(url: string, formats: FirecrawlFormat[] = ['markdown']): Promise<any> {
     if (!this.apiKey) {
       throw new Error('Firecrawl API key is not configured. Please set FIRECRAWL_API_KEY environment variable.');
     }
@@ -28,6 +35,9 @@ export class FirecrawlClient {
       },
       body: JSON.stringify({
         url,
+        // v2 caches scrapes for 2 days by default; the crawler needs to see
+        // current listings, so force a fresh fetch.
+        maxAge: 0,
         formats,
       }),
     });
@@ -61,11 +71,13 @@ export class FirecrawlClient {
       },
       body: JSON.stringify({
         url,
-        formats: ['json'],
-        jsonOptions: {
+        // Force a fresh scrape instead of Firecrawl's 2-day default cache.
+        maxAge: 0,
+        formats: [{
+          type: 'json',
           schema,
           ...(prompt && { prompt }),
-        },
+        }],
       }),
     });
 
@@ -75,8 +87,8 @@ export class FirecrawlClient {
     }
 
     const result = await response.json();
-    
-    if (result.success && result.data && result.data.json) {
+
+    if (result.data && result.data.json) {
       return result.data.json as T;
     }
 
@@ -87,13 +99,13 @@ export class FirecrawlClient {
    * Fetches the current credit usage and billing period info from Firecrawl.
    * Uses Firecrawl v2 API endpoint.
    */
-  async getCreditUsage(): Promise<{ remainingCredits: number; billingPeriodEnd: string } | null> {
+  async getCreditUsage(): Promise<{ remainingCredits: number; billingPeriodEnd: string | null } | null> {
     if (!this.apiKey) {
       return null;
     }
 
     try {
-      const response = await fetch(`${this.baseUrl.replace('/v1', '/v2')}/team/credit-usage`, {
+      const response = await fetch(`${this.baseUrl}/team/credit-usage`, {
         method: 'GET',
         headers: {
           'Authorization': `Bearer ${this.apiKey}`,

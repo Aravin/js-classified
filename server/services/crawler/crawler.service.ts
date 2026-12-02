@@ -469,7 +469,12 @@ export class CrawlerService {
       }
 
       const { remainingCredits, billingPeriodEnd } = usage;
-      
+
+      if (!billingPeriodEnd) {
+        console.log(`[CrawlerService] Firecrawl did not return a billing period end. Falling back to default budget: ${defaultMax}`);
+        return defaultMax;
+      }
+
       const billingEnd = new Date(billingPeriodEnd);
       const now = new Date();
       const msRemaining = billingEnd.getTime() - now.getTime();

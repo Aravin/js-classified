@@ -88,8 +88,7 @@ Check out these cars:
 
       client.scrape = vi.fn().mockResolvedValue({
         data: {
-          html: `<script type="application/ld+json">${jsonLd}</script>`,
-          markdown: ''
+          rawHtml: `<script type="application/ld+json">${jsonLd}</script>`
         }
       });
 
@@ -117,7 +116,7 @@ Check out these cars:
         </html>
       `;
       client.scrape = vi.fn().mockResolvedValue({
-        data: { html, markdown: '' }
+        data: { rawHtml: html }
       });
 
       const result = await source.getListingDetails(
@@ -141,7 +140,7 @@ Check out these cars:
         </head></html>
       `;
       client.scrape = vi.fn().mockResolvedValue({
-        data: { html, markdown: '' }
+        data: { rawHtml: html }
       });
 
       const result = await source.getListingDetails(
@@ -153,10 +152,21 @@ Check out these cars:
       expect(result.title).toBe('Honda City 2022');
     });
 
+    it('requests unmodified HTML so JSON-LD and meta tags survive cleaning', async () => {
+      client.scrape = vi.fn().mockResolvedValue({
+        data: { rawHtml: '<html></html>' }
+      });
+      client.scrapeAndExtract = vi.fn().mockRejectedValue(new Error('stop'));
+
+      await expect(source.getListingDetails(listingUrl, 'Chennai', 'car')).rejects.toThrow('stop');
+
+      expect(client.scrape).toHaveBeenCalledWith(listingUrl, ['rawHtml']);
+    });
+
     it('falls through to LLM extraction when HTML metadata is insufficient', async () => {
       // scrape returns empty HTML → metadata extraction returns null
       client.scrape = vi.fn().mockResolvedValue({
-        data: { html: '<html></html>', markdown: '' }
+        data: { rawHtml: '<html></html>' }
       });
       // LLM extraction succeeds
       client.scrapeAndExtract = vi.fn().mockResolvedValue({
