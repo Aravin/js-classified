@@ -17,7 +17,7 @@ const baseSchema = z
     authUserId: z.string().optional(),
     status: z
       .string()
-      .transform(val => val.toUpperCase())
+      .transform((val) => val.toUpperCase())
       .pipe(z.nativeEnum(ListingStatus))
       .default(ListingStatus.DRAFT),
     images: z
@@ -77,7 +77,7 @@ export const updateListingSchema = z
     userId: z.string().optional(),
     status: z
       .string()
-      .transform(val => val.toUpperCase())
+      .transform((val) => val.toUpperCase())
       .pipe(z.nativeEnum(ListingStatus))
       .optional(),
     images: z

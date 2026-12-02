@@ -377,18 +377,14 @@ describe('RewardService wrapper methods', () => {
       userId: 101 + index,
       _sum: { points: 100 - index },
     }));
-    prisma.rewardEvent.groupBy
-      .mockResolvedValueOnce(firstBatch)
-      .mockResolvedValueOnce([
-        { userId: 3, _sum: { points: 30 } },
-        { userId: 4, _sum: { points: 20 } },
-      ])
-    prisma.user.findMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
-        { id: 3, userId: 'auth0|3', username: 'alpha', fullName: 'Alpha', avatar: null },
-        { id: 4, userId: 'auth0|4', username: 'beta', fullName: 'Beta', avatar: null },
-      ]);
+    prisma.rewardEvent.groupBy.mockResolvedValueOnce(firstBatch).mockResolvedValueOnce([
+      { userId: 3, _sum: { points: 30 } },
+      { userId: 4, _sum: { points: 20 } },
+    ]);
+    prisma.user.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { id: 3, userId: 'auth0|3', username: 'alpha', fullName: 'Alpha', avatar: null },
+      { id: 4, userId: 'auth0|4', username: 'beta', fullName: 'Beta', avatar: null },
+    ]);
 
     const service = new RewardService(prisma as never);
     const leaderboard = await service.getLeaderboard('all', 2);
@@ -513,9 +509,7 @@ describe('RewardService wrapper methods', () => {
     ]);
 
     const service = new RewardService(prisma as never);
-    vi.spyOn(service, 'getUserRank')
-      .mockResolvedValueOnce(1)
-      .mockResolvedValueOnce(3);
+    vi.spyOn(service, 'getUserRank').mockResolvedValueOnce(1).mockResolvedValueOnce(3);
 
     const summary = await service.getUserSummary(2);
 
@@ -540,9 +534,7 @@ describe('RewardService wrapper methods', () => {
 
   it('computes the exact user rank without a leaderboard limit', async () => {
     const { prisma } = createPrismaMock();
-    prisma.$queryRaw
-      .mockResolvedValueOnce([{ rank: 2 }])
-      .mockResolvedValueOnce([]);
+    prisma.$queryRaw.mockResolvedValueOnce([{ rank: 2 }]).mockResolvedValueOnce([]);
 
     const service = new RewardService(prisma as never);
 

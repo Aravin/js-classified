@@ -34,7 +34,6 @@ const userSelect = {
   listingLimit: true,
 } as const;
 
-
 export async function userRoutes(fastify: FastifyInstance) {
   const rewardService = new RewardService(fastify.prisma);
 
@@ -69,7 +68,7 @@ export async function userRoutes(fastify: FastifyInstance) {
           if (data.email && !existingUser.email) {
             updateData.email = data.email;
           }
-          
+
           // Sync fullName from Auth0 if it's provided and the local one is missing or we want to keep it updated
           // Usually, if Auth0 has a name and we don't, we should update it.
           if (data.fullName && !existingUser.fullName) {
@@ -132,19 +131,20 @@ export async function userRoutes(fastify: FastifyInstance) {
     },
     handler: async (request, reply) => {
       const { page = 1, limit = 10, search } = request.query as UserQueryParams;
-      
-      const where: Prisma.userWhereInput = search ? {
-        OR: [
-          { username: { contains: search, mode: Prisma.QueryMode.insensitive } },
-          { fullName: { contains: search, mode: Prisma.QueryMode.insensitive } },
-          { email: { contains: search, mode: Prisma.QueryMode.insensitive } },
-        ],
-      } : {};
+
+      const where: Prisma.userWhereInput = search
+        ? {
+            OR: [
+              { username: { contains: search, mode: Prisma.QueryMode.insensitive } },
+              { fullName: { contains: search, mode: Prisma.QueryMode.insensitive } },
+              { email: { contains: search, mode: Prisma.QueryMode.insensitive } },
+            ],
+          }
+        : {};
 
       const skip = (page - 1) * limit;
       const total = await fastify.prisma.user.count({ where });
-      
-      
+
       const users = await fastify.prisma.user.findMany({
         where,
         select: userSelect,
@@ -204,7 +204,11 @@ export async function userRoutes(fastify: FastifyInstance) {
         }
 
         if (request.user.sub !== id) {
-          return sendErrorResponse(reply, 403, 'Access denied. You can only update your own profile.');
+          return sendErrorResponse(
+            reply,
+            403,
+            'Access denied. You can only update your own profile.',
+          );
         }
 
         const user = await fastify.prisma.user.update({
@@ -242,7 +246,11 @@ export async function userRoutes(fastify: FastifyInstance) {
         }
 
         if (request.user.sub !== id) {
-          return sendErrorResponse(reply, 403, 'Access denied. You can only delete your own profile.');
+          return sendErrorResponse(
+            reply,
+            403,
+            'Access denied. You can only delete your own profile.',
+          );
         }
 
         await fastify.prisma.user.delete({

@@ -15,37 +15,47 @@ const testContext = vi.hoisted(() => ({
 }));
 
 vi.mock('../../middleware/auth', () => ({
-  verifyAuth0Token: vi.fn(async (request: { headers: { authorization?: string }; user?: { sub: string } }, reply: { code: (statusCode: number) => { send: (body: unknown) => void } }) => {
-    const authHeader = request.headers.authorization;
-    if (!authHeader?.startsWith('Bearer ')) {
-      reply.code(401).send({ error: 'Missing Authorization header' });
-      return false;
-    }
+  verifyAuth0Token: vi.fn(
+    async (
+      request: { headers: { authorization?: string }; user?: { sub: string } },
+      reply: { code: (statusCode: number) => { send: (body: unknown) => void } },
+    ) => {
+      const authHeader = request.headers.authorization;
+      if (!authHeader?.startsWith('Bearer ')) {
+        reply.code(401).send({ error: 'Missing Authorization header' });
+        return false;
+      }
 
-    const token = authHeader.slice(7);
-    const user = testContext.tokenUsers.get(token);
-    if (!user) {
-      reply.code(401).send({ error: 'Invalid token' });
-      return false;
-    }
+      const token = authHeader.slice(7);
+      const user = testContext.tokenUsers.get(token);
+      if (!user) {
+        reply.code(401).send({ error: 'Invalid token' });
+        return false;
+      }
 
-    request.user = user;
-    return true;
-  }),
-  optionalAuth: vi.fn(async (request: { headers: { authorization?: string }; user?: { sub: string } }, reply: { code: (statusCode: number) => { send: (body: unknown) => void } }) => {
-    const authHeader = request.headers.authorization;
-    if (!authHeader?.startsWith('Bearer ')) {
-      return;
-    }
-
-    const token = authHeader.slice(7);
-    const user = testContext.tokenUsers.get(token);
-    if (user) {
       request.user = user;
-    } else {
-      reply.code(401).send({ error: 'Invalid token' });
-    }
-  }),
+      return true;
+    },
+  ),
+  optionalAuth: vi.fn(
+    async (
+      request: { headers: { authorization?: string }; user?: { sub: string } },
+      reply: { code: (statusCode: number) => { send: (body: unknown) => void } },
+    ) => {
+      const authHeader = request.headers.authorization;
+      if (!authHeader?.startsWith('Bearer ')) {
+        return;
+      }
+
+      const token = authHeader.slice(7);
+      const user = testContext.tokenUsers.get(token);
+      if (user) {
+        request.user = user;
+      } else {
+        reply.code(401).send({ error: 'Invalid token' });
+      }
+    },
+  ),
 }));
 
 vi.mock('../../services/reward.service', () => ({
@@ -106,10 +116,7 @@ interface TestState {
   nextFeedbackId: number;
 }
 
-function applySelect<T extends object>(
-  record: T | null,
-  select?: Record<string, boolean>,
-) {
+function applySelect<T extends object>(record: T | null, select?: Record<string, boolean>) {
   if (!record || !select) {
     return record;
   }
@@ -154,55 +161,79 @@ function createTestState(): TestState {
 function createPrismaMock(state: TestState) {
   return {
     user: {
-      findUnique: vi.fn(async ({ where, select }: { where: { userId: string }; select?: Record<string, boolean> }) => {
-        const user = state.usersByAuthId.get(where.userId) ?? null;
-        return applySelect(user, select);
-      }),
+      findUnique: vi.fn(
+        async ({
+          where,
+          select,
+        }: {
+          where: { userId: string };
+          select?: Record<string, boolean>;
+        }) => {
+          const user = state.usersByAuthId.get(where.userId) ?? null;
+          return applySelect(user, select);
+        },
+      ),
     },
     listing: {
-      findUnique: vi.fn(async ({ where, select }: { where: { id?: number }; select?: Record<string, boolean> }) => {
-        const listing = where.id ? state.listingsById.get(where.id) ?? null : null;
-        return applySelect(listing, select);
-      }),
+      findUnique: vi.fn(
+        async ({ where, select }: { where: { id?: number }; select?: Record<string, boolean> }) => {
+          const listing = where.id ? (state.listingsById.get(where.id) ?? null) : null;
+          return applySelect(listing, select);
+        },
+      ),
       count: vi.fn(async () => 0),
       findMany: vi.fn(async () => []),
     },
     listingView: {
-      create: vi.fn(async ({ data, select }: {
-        data: {
-          listingId: number;
-          viewerUserId?: number;
-          viewerKey: string;
-          viewedDay: Date;
-        };
-        select?: Record<string, boolean>;
-      }) => {
-        const key = listingViewKey(data.listingId, data.viewerKey, data.viewedDay);
-        if (state.listingViewsByKey.has(key)) {
-          const duplicateError = Object.assign(new Error('Unique constraint failed'), {
-            code: 'P2002',
-            meta: { target: ['listingId', 'viewerKey', 'viewedDay'] },
-          });
-          Object.setPrototypeOf(duplicateError, Prisma.PrismaClientKnownRequestError.prototype);
-          throw duplicateError;
-        }
+      create: vi.fn(
+        async ({
+          data,
+          select,
+        }: {
+          data: {
+            listingId: number;
+            viewerUserId?: number;
+            viewerKey: string;
+            viewedDay: Date;
+          };
+          select?: Record<string, boolean>;
+        }) => {
+          const key = listingViewKey(data.listingId, data.viewerKey, data.viewedDay);
+          if (state.listingViewsByKey.has(key)) {
+            const duplicateError = Object.assign(new Error('Unique constraint failed'), {
+              code: 'P2002',
+              meta: { target: ['listingId', 'viewerKey', 'viewedDay'] },
+            });
+            Object.setPrototypeOf(duplicateError, Prisma.PrismaClientKnownRequestError.prototype);
+            throw duplicateError;
+          }
 
-        const createdRecord: TestListingView = {
-          id: state.nextListingViewId++,
-          listingId: data.listingId,
-          viewerUserId: data.viewerUserId,
-          viewerKey: data.viewerKey,
-          viewedDay: data.viewedDay,
-        };
-        state.listingViewsByKey.set(key, createdRecord);
-        return applySelect(createdRecord, select) as TestListingView;
-      }),
+          const createdRecord: TestListingView = {
+            id: state.nextListingViewId++,
+            listingId: data.listingId,
+            viewerUserId: data.viewerUserId,
+            viewerKey: data.viewerKey,
+            viewedDay: data.viewedDay,
+          };
+          state.listingViewsByKey.set(key, createdRecord);
+          return applySelect(createdRecord, select) as TestListingView;
+        },
+      ),
     },
     contactReveal: {
-      findUnique: vi.fn(async ({ where }: { where: { listingId_buyerId: { listingId: number; buyerId: number } } }) => {
-        const composite = where.listingId_buyerId;
-        return state.contactRevealsByKey.get(feedbackKey(composite.listingId, composite.buyerId)) ?? null;
-      }),
+      findUnique: vi.fn(
+        async ({
+          where,
+        }: {
+          where: { listingId_buyerId: { listingId: number; buyerId: number } };
+        }) => {
+          const composite = where.listingId_buyerId;
+          return (
+            state.contactRevealsByKey.get(feedbackKey(composite.listingId, composite.buyerId)) ??
+            null
+          );
+        },
+      ),
     },
     listingFeedback: {
       create: vi.fn(async ({ data }: { data: Omit<TestFeedback, 'id'> }) => {
@@ -227,12 +258,21 @@ async function createApp() {
   const prisma = createPrismaMock(state);
 
   testContext.rewardServiceMock.maybeGrantUniqueListingViewReward.mockImplementation(
-    async ({ sellerUserId, listingId, viewerKey }: { sellerUserId: number; listingId: number; viewerKey: string }) => {
+    async ({
+      sellerUserId,
+      listingId,
+      viewerKey,
+    }: {
+      sellerUserId: number;
+      listingId: number;
+      viewerKey: string;
+    }) => {
       const rewardKey = `${sellerUserId}:${listingId}:${viewerKey}:${startOfUtcDay(new Date()).toISOString()}`;
       const alreadyGranted = state.rewardEvents.some(
         (event) =>
           event.action === RewardAction.LISTING_UNIQUE_VIEW &&
-          `${event.userId}:${event.sourceId}:${viewerKey}:${startOfUtcDay(new Date()).toISOString()}` === rewardKey,
+          `${event.userId}:${event.sourceId}:${viewerKey}:${startOfUtcDay(new Date()).toISOString()}` ===
+            rewardKey,
       );
 
       if (!alreadyGranted) {
@@ -251,7 +291,15 @@ async function createApp() {
   );
 
   testContext.rewardServiceMock.maybeGrantBuyerFeedbackRewards.mockImplementation(
-    async ({ listingId, buyerId, sellerId }: { listingId: number; buyerId: number; sellerId: number }) => {
+    async ({
+      listingId,
+      buyerId,
+      sellerId,
+    }: {
+      listingId: number;
+      buyerId: number;
+      sellerId: number;
+    }) => {
       state.rewardEvents.push(
         {
           userId: buyerId,
@@ -351,9 +399,15 @@ describe('listingRoutes view tracking', () => {
     expect(firstResponse.statusCode).toBe(200);
     expect(secondResponse.statusCode).toBe(200);
     expect(firstResponse.json()).toMatchObject({ tracked: true, rewardGranted: true });
-    expect(secondResponse.json()).toMatchObject({ tracked: false, uniqueViewId: null, rewardGranted: false });
+    expect(secondResponse.json()).toMatchObject({
+      tracked: false,
+      uniqueViewId: null,
+      rewardGranted: false,
+    });
     expect(state.listingViewsByKey.size).toBe(1);
-    expect(testContext.rewardServiceMock.maybeGrantUniqueListingViewReward).toHaveBeenCalledTimes(1);
+    expect(testContext.rewardServiceMock.maybeGrantUniqueListingViewReward).toHaveBeenCalledTimes(
+      1,
+    );
   });
 
   it('persists the normalized UTC day bucket for a tracked listing view', async () => {
@@ -377,11 +431,7 @@ describe('listingRoutes view tracking', () => {
         expect.objectContaining({
           data: expect.objectContaining({
             listingId: 10,
-            viewerKey: anonymizeViewerKey(
-              'user',
-              'auth0|buyer',
-              config.server.viewerKeySecret,
-            ),
+            viewerKey: anonymizeViewerKey('user', 'auth0|buyer', config.server.viewerKeySecret),
             viewedDay: new Date('2026-06-14T00:00:00.000Z'),
           }),
         }),

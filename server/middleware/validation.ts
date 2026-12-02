@@ -1,4 +1,4 @@
-import { FastifyRequest, FastifyReply } from 'fastify';
+import { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
 /**
@@ -31,13 +31,13 @@ export function sanitizeString(input: string): string {
  */
 export function validateQuery<T extends z.ZodTypeAny>(
   request: FastifyRequest,
-  schema: T
+  schema: T,
 ): z.infer<T> {
   try {
     return schema.parse(request.query);
   } catch (error) {
     if (error instanceof z.ZodError) {
-      throw new Error(`Invalid query parameters: ${error.issues.map(e => e.message).join(', ')}`);
+      throw new Error(`Invalid query parameters: ${error.issues.map((e) => e.message).join(', ')}`);
     }
     throw error;
   }
@@ -48,20 +48,20 @@ export function validateQuery<T extends z.ZodTypeAny>(
  */
 export function validateBody<T extends z.ZodTypeAny>(
   request: FastifyRequest,
-  schema: T
+  schema: T,
 ): z.infer<T> {
   try {
     const body = request.body;
-    
+
     // Recursively sanitize string fields
     if (typeof body === 'object' && body !== null) {
       sanitizeObject(body);
     }
-    
+
     return schema.parse(body);
   } catch (error) {
     if (error instanceof z.ZodError) {
-      throw new Error(`Invalid request body: ${error.issues.map(e => e.message).join(', ')}`);
+      throw new Error(`Invalid request body: ${error.issues.map((e) => e.message).join(', ')}`);
     }
     throw error;
   }
@@ -85,7 +85,7 @@ function sanitizeObject(obj: any): void {
  */
 export function validateUrl(url: string, allowedDomains?: string[]): URL {
   let parsedUrl: URL;
-  
+
   try {
     parsedUrl = new URL(url);
   } catch {
@@ -94,7 +94,7 @@ export function validateUrl(url: string, allowedDomains?: string[]): URL {
 
   // Block private/internal IPs
   const hostname = parsedUrl.hostname;
-  const isPrivate = 
+  const isPrivate =
     hostname === 'localhost' ||
     hostname === '127.0.0.1' ||
     hostname === '::1' ||
@@ -130,10 +130,10 @@ export function validateUrl(url: string, allowedDomains?: string[]): URL {
   // Validate allowed domains if specified
   if (allowedDomains && allowedDomains.length > 0) {
     const domain = parsedUrl.hostname;
-    const isAllowed = allowedDomains.some(allowed => 
-      domain === allowed || domain.endsWith(`.${allowed}`)
+    const isAllowed = allowedDomains.some(
+      (allowed) => domain === allowed || domain.endsWith(`.${allowed}`),
     );
-    
+
     if (!isAllowed) {
       throw new Error('URL domain not in allowed list');
     }
@@ -141,4 +141,3 @@ export function validateUrl(url: string, allowedDomains?: string[]): URL {
 
   return parsedUrl;
 }
-

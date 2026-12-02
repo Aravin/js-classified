@@ -1,4 +1,3 @@
-import { FastifyRequest, FastifyReply } from 'fastify';
 import { MultipartFile } from '@fastify/multipart';
 import { securityConfig } from '../config/security';
 
@@ -11,7 +10,7 @@ import { securityConfig } from '../config/security';
  * Validate uploaded file
  */
 export async function validateFile(
-  file: MultipartFile
+  file: MultipartFile,
 ): Promise<{ valid: boolean; error?: string }> {
   // Check file size
   if (file.file?.bytesRead && file.file.bytesRead > securityConfig.maxFileSize) {
@@ -61,5 +60,3 @@ export function sanitizeFilename(filename: string): string {
     .substring(0, 255) // Limit length
     .trim();
 }
-
-

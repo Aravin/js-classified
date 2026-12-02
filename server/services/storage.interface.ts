@@ -69,9 +69,3 @@ export interface ThumbnailOptions {
   quality: number;
   format?: string;
 }
-
-
-
-
-
-

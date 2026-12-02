@@ -6,8 +6,8 @@ import { ListingStatus } from '@prisma/client';
 vi.mock('./image.service', () => {
   return {
     ImageService: {
-      deleteImages: vi.fn().mockResolvedValue(true)
-    }
+      deleteImages: vi.fn().mockResolvedValue(true),
+    },
   };
 });
 
@@ -26,16 +26,16 @@ describe('ListingCleanupService', () => {
           {
             id: 1,
             title: 'Old Listing 1',
-            images: [{ id: 10, path: 'https://example.com/img1.jpg' }]
+            images: [{ id: 10, path: 'https://example.com/img1.jpg' }],
           },
           {
             id: 2,
             title: 'Old Listing 2',
-            images: []
-          }
+            images: [],
+          },
         ]),
-        delete: vi.fn().mockResolvedValue({})
-      }
+        delete: vi.fn().mockResolvedValue({}),
+      },
     };
   });
 
@@ -52,21 +52,21 @@ describe('ListingCleanupService', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           status: ListingStatus.ACTIVE,
-          externalLink: { not: null }
+          externalLink: { not: null },
         }),
         data: {
-          status: ListingStatus.ENDED
-        }
-      })
+          status: ListingStatus.ENDED,
+        },
+      }),
     );
 
     // Verify findMany was called to query listings to delete
     expect(mockPrisma.listing.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          externalLink: { not: null }
-        })
-      })
+          externalLink: { not: null },
+        }),
+      }),
     );
 
     // Verify ImageService.deleteImages was called for the listing with images (id: 1 has image 10)
@@ -117,7 +117,7 @@ describe('ListingCleanupService', () => {
     // A listing with zero images should be deleted from DB
     // but should NOT attempt to call ImageService.deleteImages.
     mockPrisma.listing.findMany.mockResolvedValue([
-      { id: 5, title: 'Image-less listing', images: [] }
+      { id: 5, title: 'Image-less listing', images: [] },
     ]);
 
     const cleanupService = new ListingCleanupService(mockPrisma);
@@ -137,18 +137,18 @@ describe('ListingCleanupService', () => {
     expect(mockPrisma.listing.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          externalLink: { not: null }
-        })
-      })
+          externalLink: { not: null },
+        }),
+      }),
     );
 
     // findMany filter must also include externalLink: { not: null }
     expect(mockPrisma.listing.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          externalLink: { not: null }
-        })
-      })
+          externalLink: { not: null },
+        }),
+      }),
     );
   });
 });

@@ -55,8 +55,8 @@ export const imageRoutes: FastifyPluginAsync = async (fastify) => {
   await fastify.register(import('@fastify/multipart'), {
     limits: {
       fileSize: config.upload.maxFileSize,
-      files: config.upload.maxFiles
-    }
+      files: config.upload.maxFiles,
+    },
   });
 
   fastify.post<{
@@ -104,45 +104,41 @@ export const imageRoutes: FastifyPluginAsync = async (fastify) => {
         }
 
         if (imageUploads.length > config.upload.maxFiles) {
-          return reply.code(400).send({ 
-            error: `Maximum ${config.upload.maxFiles} files allowed` 
+          return reply.code(400).send({
+            error: `Maximum ${config.upload.maxFiles} files allowed`,
           });
         }
 
         // Wait for all buffers to be ready
         console.log('Converting files to buffers...');
         const buffers = await Promise.all(filePromises);
-        
+
         // Prepare upload data
         const uploads = buffers.map((buffer, index) => ({
           buffer,
-          order: orders[index]
+          order: orders[index],
         }));
 
         console.log('Starting upload process...');
         const uploadedImages = await ImageService.uploadImages(fastify.prisma, uploads, listingId);
         console.log('Upload completed successfully');
 
-        return reply
-          .code(200)
-          .header('Content-Type', 'application/json')
-          .send({
-            success: true,
-            images: uploadedImages
-          });
-
+        return reply.code(200).header('Content-Type', 'application/json').send({
+          success: true,
+          images: uploadedImages,
+        });
       } catch (error) {
         console.error('Upload error:', error);
-        
+
         return reply
           .code(500)
           .header('Content-Type', 'application/json')
-          .send({ 
-            success: false, 
-            error: error instanceof Error ? error.message : 'Upload failed' 
+          .send({
+            success: false,
+            error: error instanceof Error ? error.message : 'Upload failed',
           });
       }
-    }
+    },
   });
 
   fastify.delete<{
@@ -157,10 +153,10 @@ export const imageRoutes: FastifyPluginAsync = async (fastify) => {
         properties: {
           imageIds: {
             type: 'array',
-            items: { type: 'number' }
-          }
-        }
-      }
+            items: { type: 'number' },
+          },
+        },
+      },
     },
     handler: async (request, reply) => {
       try {
@@ -176,31 +172,31 @@ export const imageRoutes: FastifyPluginAsync = async (fastify) => {
         const images = await fastify.prisma.image.findMany({
           where: {
             id: { in: imageIds },
-            listingId: listingId
-          }
+            listingId: listingId,
+          },
         });
 
         if (images.length !== imageIds.length) {
           return reply.code(400).send({
             success: false,
-            error: 'Some images do not belong to this listing'
+            error: 'Some images do not belong to this listing',
           });
         }
 
         await ImageService.deleteImages(fastify.prisma, imageIds);
-        
+
         return {
           success: true,
-          message: 'Images deleted successfully'
+          message: 'Images deleted successfully',
         };
       } catch (error) {
         fastify.log.error(error);
         return reply.code(500).send({
           success: false,
-          error: error instanceof Error ? error.message : 'Failed to delete images'
+          error: error instanceof Error ? error.message : 'Failed to delete images',
         });
       }
-    }
+    },
   });
 };
 

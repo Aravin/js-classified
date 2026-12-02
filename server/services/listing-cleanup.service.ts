@@ -38,12 +38,12 @@ export class ListingCleanupService {
           externalLink: { not: null },
           OR: [
             { republishedAt: { lt: inactiveCutoff } },
-            { republishedAt: null, createdAt: { lt: inactiveCutoff } }
-          ]
+            { republishedAt: null, createdAt: { lt: inactiveCutoff } },
+          ],
         },
         data: {
-          status: ListingStatus.ENDED
-        }
+          status: ListingStatus.ENDED,
+        },
       });
       markedInactive = updateResult.count;
       console.log(`[ListingCleanupService] Marked ${markedInactive} listings as ENDED.`);
@@ -54,12 +54,12 @@ export class ListingCleanupService {
           externalLink: { not: null },
           OR: [
             { republishedAt: { lt: deleteCutoff } },
-            { republishedAt: null, createdAt: { lt: deleteCutoff } }
-          ]
+            { republishedAt: null, createdAt: { lt: deleteCutoff } },
+          ],
         },
         include: {
-          images: true
-        }
+          images: true,
+        },
       });
 
       console.log(`[ListingCleanupService] Found ${listingsToDelete.length} listings to delete.`);
@@ -67,14 +67,16 @@ export class ListingCleanupService {
       for (const listing of listingsToDelete) {
         // Delete images from storage first
         if (listing.images.length > 0) {
-          const imageIds = listing.images.map(img => img.id);
+          const imageIds = listing.images.map((img) => img.id);
           await ImageService.deleteImages(this.prisma, imageIds);
-          console.log(`  - Deleted ${imageIds.length} images for listing ${listing.id} from storage and DB.`);
+          console.log(
+            `  - Deleted ${imageIds.length} images for listing ${listing.id} from storage and DB.`,
+          );
         }
 
         // Delete the listing record (cascades database-level foreign key relations)
         await this.prisma.listing.delete({
-          where: { id: listing.id }
+          where: { id: listing.id },
         });
         deletedCount++;
         console.log(`  - Deleted listing record ${listing.id} ("${listing.title}")`);

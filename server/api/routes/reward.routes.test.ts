@@ -12,23 +12,28 @@ const testContext = vi.hoisted(() => ({
 }));
 
 vi.mock('../../middleware/auth', () => ({
-  verifyAuth0Token: vi.fn(async (request: { headers: { authorization?: string }; user?: { sub: string } }, reply: { code: (statusCode: number) => { send: (body: unknown) => void } }) => {
-    const authHeader = request.headers.authorization;
-    if (!authHeader?.startsWith('Bearer ')) {
-      reply.code(401).send({ error: 'Missing Authorization header' });
-      return false;
-    }
+  verifyAuth0Token: vi.fn(
+    async (
+      request: { headers: { authorization?: string }; user?: { sub: string } },
+      reply: { code: (statusCode: number) => { send: (body: unknown) => void } },
+    ) => {
+      const authHeader = request.headers.authorization;
+      if (!authHeader?.startsWith('Bearer ')) {
+        reply.code(401).send({ error: 'Missing Authorization header' });
+        return false;
+      }
 
-    const token = authHeader.slice(7);
-    const user = testContext.tokenUsers.get(token);
-    if (!user) {
-      reply.code(401).send({ error: 'Invalid token' });
-      return false;
-    }
+      const token = authHeader.slice(7);
+      const user = testContext.tokenUsers.get(token);
+      if (!user) {
+        reply.code(401).send({ error: 'Invalid token' });
+        return false;
+      }
 
-    request.user = user;
-    return true;
-  }),
+      request.user = user;
+      return true;
+    },
+  ),
 }));
 
 vi.mock('../../services/reward.service', async () => {

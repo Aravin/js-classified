@@ -58,7 +58,11 @@ function sendResponse(reply: any, statusCode: number, data: any) {
   return reply.code(statusCode).send(data);
 }
 
-async function getAuthenticatedUser(fastify: FastifyInstance, request: FastifyRequest, reply: FastifyReply) {
+async function getAuthenticatedUser(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply,
+) {
   const authResult = await authenticateAuth0Token(request);
   if (!authResult.ok) {
     reply.code(authResult.statusCode).send(authResult.body);
@@ -83,7 +87,12 @@ async function getAuthenticatedUser(fastify: FastifyInstance, request: FastifyRe
   return user;
 }
 
-async function getOwnedListing(fastify: FastifyInstance, request: FastifyRequest, reply: FastifyReply, listingId: number) {
+async function getOwnedListing(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  listingId: number,
+) {
   const user = await getAuthenticatedUser(fastify, request, reply);
   if (!user) {
     return null;
@@ -123,7 +132,7 @@ export async function listingRoutes(fastify: FastifyInstance) {
 
       // Check if user exists
       let user = await fastify.prisma.user.findUnique({
-        where: { userId: authUserId }
+        where: { userId: authUserId },
       });
 
       if (!user) {
@@ -135,7 +144,7 @@ export async function listingRoutes(fastify: FastifyInstance) {
             phone: data.phone || undefined,
             createdAt: new Date(),
             lastLogin: new Date(),
-          }
+          },
         });
       }
 
@@ -147,23 +156,25 @@ export async function listingRoutes(fastify: FastifyInstance) {
           email: data.email,
           phone: data.phone,
           category: {
-            connect: { id: data.categoryId }
+            connect: { id: data.categoryId },
           },
           location: {
-            connect: { id: data.locationId }
+            connect: { id: data.locationId },
           },
           user: {
-            connect: { id: user.id }
+            connect: { id: user.id },
           },
           status: ListingStatus.DRAFT,
           slug: 'temp',
-          images: data.images ? {
-            create: data.images.map(img => ({
-              path: img.path,
-              thumbnailPath: img.thumbnailPath,
-              order: img.order
-            }))
-          } : undefined
+          images: data.images
+            ? {
+                create: data.images.map((img) => ({
+                  path: img.path,
+                  thumbnailPath: img.thumbnailPath,
+                  order: img.order,
+                })),
+              }
+            : undefined,
         },
       });
 
@@ -185,7 +196,9 @@ export async function listingRoutes(fastify: FastifyInstance) {
       if (error instanceof z.ZodError) {
         return sendResponse(reply, 400, { error: error.issues });
       }
-      return sendResponse(reply, 500, { error: 'Internal Server Error'+ (error as Error).message });
+      return sendResponse(reply, 500, {
+        error: 'Internal Server Error' + (error as Error).message,
+      });
     }
   });
 
@@ -210,7 +223,9 @@ export async function listingRoutes(fastify: FastifyInstance) {
 
       // Validate that listing has at least one image
       if (!listing.images || listing.images.length === 0) {
-        return sendResponse(reply, 400, { error: 'At least one image is required to publish a listing' });
+        return sendResponse(reply, 400, {
+          error: 'At least one image is required to publish a listing',
+        });
       }
 
       // Update listing status to active
@@ -227,7 +242,7 @@ export async function listingRoutes(fastify: FastifyInstance) {
       await rewardService.maybeGrantPublishReward(user.id, publishedListing.id);
 
       return sendResponse(reply, 200, publishedListing);
-    } catch (error) {
+    } catch {
       return sendResponse(reply, 500, { error: 'Internal Server Error' });
     }
   });
@@ -250,18 +265,20 @@ export async function listingRoutes(fastify: FastifyInstance) {
 
       // Validate that listing has at least one image
       if (!listing.images || listing.images.length === 0) {
-        return sendResponse(reply, 400, { error: 'At least one image is required to republish a listing' });
+        return sendResponse(reply, 400, {
+          error: 'At least one image is required to republish a listing',
+        });
       }
 
       // Update listing status to ACTIVE, republishedAt to current time, and increment republishCount
       const republishedListing = await fastify.prisma.listing.update({
         where: { id: listingId },
-        data: { 
+        data: {
           status: ListingStatus.ACTIVE,
           republishedAt: new Date(),
           republishCount: {
-            increment: 1
-          }
+            increment: 1,
+          },
         },
         include: {
           category: true,
@@ -287,15 +304,15 @@ export async function listingRoutes(fastify: FastifyInstance) {
   fastify.get('/', async (request, reply) => {
     try {
       const queryParams = listingQuerySchema.parse(request.query);
-      const { 
-        page = 1, 
-        limit = 10, 
-        categoryId, 
-        locationId, 
+      const {
+        page = 1,
+        limit = 10,
+        categoryId,
+        locationId,
         sortBy = 'createdAt',
         order = 'desc',
         search,
-        hasImages
+        hasImages,
       } = queryParams;
 
       const minDate = new Date();
@@ -306,27 +323,31 @@ export async function listingRoutes(fastify: FastifyInstance) {
         ...(categoryId && { categoryId }),
         ...(locationId && { locationId }),
         ...(config.crawler.showCrawledItems === false && {
-          externalLink: null
+          externalLink: null,
         }),
         AND: [
           {
             OR: [
               { republishedAt: { gte: minDate } },
-              { republishedAt: null, createdAt: { gte: minDate } }
-            ]
+              { republishedAt: null, createdAt: { gte: minDate } },
+            ],
           },
-          ...(search ? [{
-            OR: [
-              { title: { contains: search, mode: Prisma.QueryMode.insensitive } },
-              { description: { contains: search, mode: Prisma.QueryMode.insensitive } }
-            ]
-          }] : [])
+          ...(search
+            ? [
+                {
+                  OR: [
+                    { title: { contains: search, mode: Prisma.QueryMode.insensitive } },
+                    { description: { contains: search, mode: Prisma.QueryMode.insensitive } },
+                  ],
+                },
+              ]
+            : []),
         ],
         ...(hasImages === true && {
           images: {
-            some: {}
-          }
-        })
+            some: {},
+          },
+        }),
       };
 
       // Calculate skip for pagination
@@ -383,7 +404,7 @@ export async function listingRoutes(fastify: FastifyInstance) {
       });
 
       return sendResponse(reply, 200, drafts);
-    } catch (error) {
+    } catch {
       return sendResponse(reply, 500, { error: 'Internal Server Error' });
     }
   });
@@ -399,10 +420,10 @@ export async function listingRoutes(fastify: FastifyInstance) {
           status: ListingStatus.ACTIVE,
           OR: [
             { republishedAt: { gte: minDate } },
-            { republishedAt: null, createdAt: { gte: minDate } }
+            { republishedAt: null, createdAt: { gte: minDate } },
           ],
           ...(config.crawler.showCrawledItems === false && {
-            externalLink: null
+            externalLink: null,
           }),
         },
         select: {
@@ -422,290 +443,309 @@ export async function listingRoutes(fastify: FastifyInstance) {
   });
 
   // Get single listing
-  fastify.get('/:id', {
-    preHandler: optionalAuth,
-  }, async (request, reply) => {
-    const { id } = request.params as { id: string };
-    
-    try {
-      // Check if id is a number or a slug
-      const isNumericId = /^\d+$/.test(id);
-
-      let listing;
-      if (isNumericId) {
-        const numericId = parseInt(id);
-        listing = await fastify.prisma.listing.findUnique({
-          where: { id: numericId },
-          include: {
-            category: true,
-            location: true,
-            images: true,
-          },
-        });
-      } else {
-        // If not numeric, treat as slug
-        listing = await fastify.prisma.listing.findUnique({
-          where: { slug: id },
-          include: {
-            category: true,
-            location: true,
-            images: true,
-          },
-        });
-      }
-
-      if (!listing) {
-        return sendResponse(reply, 404, { error: 'Listing not found' });
-      }
-
-      // Hide external listings if toggled off
-      if (listing.externalLink && config.crawler.showCrawledItems === false) {
-        return sendResponse(reply, 404, { error: 'Listing not found' });
-      }
-
-      // Check if listing is expired
-      const expiryDate = new Date(listing.republishedAt || listing.createdAt);
-      expiryDate.setDate(expiryDate.getDate() + config.listing.expiryDays);
-      const isExpired = new Date() > expiryDate;
-
-      // If user is authenticated, check if they own the listing
-      // If they own it, return full data even if expired
-      if (request.user?.sub) {
-        // User is authenticated, check ownership
-        const user = await fastify.prisma.user.findUnique({
-          where: { userId: request.user.sub },
-        });
-
-        if (user && listing.userId === user.id) {
-          // User owns the listing, return full data including expiry flag
-          return sendResponse(reply, 200, { ...listing, isExpired });
-        }
-      }
-
-      // Return masked data for public access or if user doesn't own listing
-      // isExpired flag is included so the client can render the appropriate expired UI
-      return sendResponse(reply, 200, { ...maskSensitiveData(listing), isExpired });
-    } catch (error) {
-      console.error('Error fetching listing:', error);
-      return sendResponse(reply, 500, { error: 'Internal server error' });
-    }
-  });
-
-  fastify.post('/:id/view', {
-    preHandler: optionalAuth,
-  }, async (request, reply) => {
-    try {
+  fastify.get(
+    '/:id',
+    {
+      preHandler: optionalAuth,
+    },
+    async (request, reply) => {
       const { id } = request.params as { id: string };
-      const listingId = parseInt(id, 10);
-      if (Number.isNaN(listingId)) {
-        return sendResponse(reply, 400, { error: 'Invalid listing ID' });
-      }
 
-      let viewerUserId: number | null = null;
-      if (request.user?.sub) {
-        const viewer = await fastify.prisma.user.findUnique({
-          where: { userId: request.user.sub },
-          select: { id: true },
-        });
-        viewerUserId = viewer?.id ?? null;
-      }
-
-      const listing = await fastify.prisma.listing.findUnique({
-        where: { id: listingId },
-        select: { id: true, userId: true },
-      });
-
-      if (!listing) {
-        return sendResponse(reply, 404, { error: 'Listing not found' });
-      }
-
-      if (viewerUserId && viewerUserId === listing.userId) {
-        return sendResponse(reply, 200, { tracked: false, reason: 'owner-view' });
-      }
-
-      const viewerKey = getViewerKey(request);
-      const viewedDay = startOfUtcDay(new Date());
-
-      let listingViewId: number | null = null;
-      let isNewView = false;
       try {
-        const created = await fastify.prisma.listingView.create({
-          data: {
-            listingId,
-            viewerUserId: viewerUserId ?? undefined,
-            viewerKey,
-            viewedDay,
-          },
-          select: { id: true },
-        });
-        listingViewId = created.id;
-        isNewView = true;
-      } catch (error) {
-        if (
-          !(error instanceof Prisma.PrismaClientKnownRequestError) ||
-          error.code !== 'P2002'
-        ) {
-          throw error;
+        // Check if id is a number or a slug
+        const isNumericId = /^\d+$/.test(id);
+
+        let listing;
+        if (isNumericId) {
+          const numericId = parseInt(id);
+          listing = await fastify.prisma.listing.findUnique({
+            where: { id: numericId },
+            include: {
+              category: true,
+              location: true,
+              images: true,
+            },
+          });
+        } else {
+          // If not numeric, treat as slug
+          listing = await fastify.prisma.listing.findUnique({
+            where: { slug: id },
+            include: {
+              category: true,
+              location: true,
+              images: true,
+            },
+          });
         }
-        // Duplicate (listingId, viewerKey, viewedDay) — already tracked today
-      }
 
-      let rewardGranted = false;
-      if (isNewView) {
-        const rewardResult = await rewardService.maybeGrantUniqueListingViewReward({
-          sellerUserId: listing.userId,
-          listingId,
-          viewerKey,
+        if (!listing) {
+          return sendResponse(reply, 404, { error: 'Listing not found' });
+        }
+
+        // Hide external listings if toggled off
+        if (listing.externalLink && config.crawler.showCrawledItems === false) {
+          return sendResponse(reply, 404, { error: 'Listing not found' });
+        }
+
+        // Check if listing is expired
+        const expiryDate = new Date(listing.republishedAt || listing.createdAt);
+        expiryDate.setDate(expiryDate.getDate() + config.listing.expiryDays);
+        const isExpired = new Date() > expiryDate;
+
+        // If user is authenticated, check if they own the listing
+        // If they own it, return full data even if expired
+        if (request.user?.sub) {
+          // User is authenticated, check ownership
+          const user = await fastify.prisma.user.findUnique({
+            where: { userId: request.user.sub },
+          });
+
+          if (user && listing.userId === user.id) {
+            // User owns the listing, return full data including expiry flag
+            return sendResponse(reply, 200, { ...listing, isExpired });
+          }
+        }
+
+        // Return masked data for public access or if user doesn't own listing
+        // isExpired flag is included so the client can render the appropriate expired UI
+        return sendResponse(reply, 200, { ...maskSensitiveData(listing), isExpired });
+      } catch (error) {
+        console.error('Error fetching listing:', error);
+        return sendResponse(reply, 500, { error: 'Internal server error' });
+      }
+    },
+  );
+
+  fastify.post(
+    '/:id/view',
+    {
+      preHandler: optionalAuth,
+    },
+    async (request, reply) => {
+      try {
+        const { id } = request.params as { id: string };
+        const listingId = parseInt(id, 10);
+        if (Number.isNaN(listingId)) {
+          return sendResponse(reply, 400, { error: 'Invalid listing ID' });
+        }
+
+        let viewerUserId: number | null = null;
+        if (request.user?.sub) {
+          const viewer = await fastify.prisma.user.findUnique({
+            where: { userId: request.user.sub },
+            select: { id: true },
+          });
+          viewerUserId = viewer?.id ?? null;
+        }
+
+        const listing = await fastify.prisma.listing.findUnique({
+          where: { id: listingId },
+          select: { id: true, userId: true },
         });
-        rewardGranted = rewardResult.created;
-      }
 
-      return sendResponse(reply, 200, {
-        tracked: isNewView,
-        uniqueViewId: listingViewId,
-        rewardGranted,
-      });
-    } catch (error) {
-      fastify.log.error(error);
-      return sendResponse(reply, 500, { error: 'Internal Server Error' });
-    }
-  });
+        if (!listing) {
+          return sendResponse(reply, 404, { error: 'Listing not found' });
+        }
+
+        if (viewerUserId && viewerUserId === listing.userId) {
+          return sendResponse(reply, 200, { tracked: false, reason: 'owner-view' });
+        }
+
+        const viewerKey = getViewerKey(request);
+        const viewedDay = startOfUtcDay(new Date());
+
+        let listingViewId: number | null = null;
+        let isNewView = false;
+        try {
+          const created = await fastify.prisma.listingView.create({
+            data: {
+              listingId,
+              viewerUserId: viewerUserId ?? undefined,
+              viewerKey,
+              viewedDay,
+            },
+            select: { id: true },
+          });
+          listingViewId = created.id;
+          isNewView = true;
+        } catch (error) {
+          if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
+            throw error;
+          }
+          // Duplicate (listingId, viewerKey, viewedDay) — already tracked today
+        }
+
+        let rewardGranted = false;
+        if (isNewView) {
+          const rewardResult = await rewardService.maybeGrantUniqueListingViewReward({
+            sellerUserId: listing.userId,
+            listingId,
+            viewerKey,
+          });
+          rewardGranted = rewardResult.created;
+        }
+
+        return sendResponse(reply, 200, {
+          tracked: isNewView,
+          uniqueViewId: listingViewId,
+          rewardGranted,
+        });
+      } catch (error) {
+        fastify.log.error(error);
+        return sendResponse(reply, 500, { error: 'Internal Server Error' });
+      }
+    },
+  );
 
   // Get listing contact information (requires authentication)
-  fastify.get('/:id/contact', {
-    preHandler: verifyAuth0Token
-  }, async (request, reply) => {
-    const { id } = request.params as { id: string };
-    try {
-      const numericId = parseInt(id);
-      const currentUser = await fastify.prisma.user.findUnique({
-        where: { userId: request.user!.sub },
-        select: { id: true },
-      });
+  fastify.get(
+    '/:id/contact',
+    {
+      preHandler: verifyAuth0Token,
+    },
+    async (request, reply) => {
+      const { id } = request.params as { id: string };
+      try {
+        const numericId = parseInt(id);
+        const currentUser = await fastify.prisma.user.findUnique({
+          where: { userId: request.user!.sub },
+          select: { id: true },
+        });
 
-      if (!currentUser) {
-        return sendResponse(reply, 404, { error: 'User not found' });
+        if (!currentUser) {
+          return sendResponse(reply, 404, { error: 'User not found' });
+        }
+
+        const listing = await fastify.prisma.listing.findUnique({
+          where: { id: numericId },
+          select: {
+            id: true,
+            email: true,
+            phone: true,
+            userId: true,
+          },
+        });
+
+        if (!listing) {
+          return sendResponse(reply, 404, { error: 'Listing not found' });
+        }
+
+        if (listing.userId !== currentUser.id) {
+          await fastify.prisma.contactReveal.upsert({
+            where: {
+              listingId_buyerId: {
+                listingId: listing.id,
+                buyerId: currentUser.id,
+              },
+            },
+            update: {},
+            create: {
+              listingId: listing.id,
+              buyerId: currentUser.id,
+              sellerId: listing.userId,
+            },
+          });
+        }
+
+        return sendResponse(reply, 200, {
+          id: listing.id,
+          contactInfo: {
+            email: listing.email,
+            phone: listing.phone,
+          },
+        });
+      } catch (error) {
+        throw error;
       }
+    },
+  );
 
-      const listing = await fastify.prisma.listing.findUnique({
-        where: { id: numericId },
-        select: {
-          id: true,
-          email: true,
-          phone: true,
-          userId: true,
-        },
-      });
+  fastify.post(
+    '/:id/feedback',
+    {
+      preHandler: verifyAuth0Token,
+    },
+    async (request, reply) => {
+      try {
+        const { id } = request.params as { id: string };
+        const listingId = parseInt(id, 10);
+        if (Number.isNaN(listingId)) {
+          return sendResponse(reply, 400, { error: 'Invalid listing ID' });
+        }
 
-      if (!listing) {
-        return sendResponse(reply, 404, { error: 'Listing not found' });
-      }
+        const currentUser = await fastify.prisma.user.findUnique({
+          where: { userId: request.user!.sub },
+        });
 
-      if (listing.userId !== currentUser.id) {
-        await fastify.prisma.contactReveal.upsert({
+        if (!currentUser) {
+          return sendResponse(reply, 404, { error: 'User not found' });
+        }
+
+        const body = feedbackSchema.parse(request.body);
+        const listing = await fastify.prisma.listing.findUnique({
+          where: { id: listingId },
+          select: { id: true, userId: true },
+        });
+
+        if (!listing) {
+          return sendResponse(reply, 404, { error: 'Listing not found' });
+        }
+
+        if (listing.userId === currentUser.id) {
+          return sendResponse(reply, 400, {
+            error: 'You cannot leave feedback on your own listing',
+          });
+        }
+
+        const contactReveal = await fastify.prisma.contactReveal.findUnique({
           where: {
             listingId_buyerId: {
-              listingId: listing.id,
+              listingId,
               buyerId: currentUser.id,
             },
           },
-          update: {},
-          create: {
-            listingId: listing.id,
-            buyerId: currentUser.id,
-            sellerId: listing.userId,
-          },
         });
-      }
 
-      return sendResponse(reply, 200, {
-        id: listing.id,
-        contactInfo: {
-          email: listing.email,
-          phone: listing.phone,
-        },
-      });
-    } catch (error) {
-      throw error;
-    }
-  });
+        if (!contactReveal) {
+          return sendResponse(reply, 403, {
+            error: 'Reveal contact information before leaving feedback',
+          });
+        }
 
-  fastify.post('/:id/feedback', {
-    preHandler: verifyAuth0Token,
-  }, async (request, reply) => {
-    try {
-      const { id } = request.params as { id: string };
-      const listingId = parseInt(id, 10);
-      if (Number.isNaN(listingId)) {
-        return sendResponse(reply, 400, { error: 'Invalid listing ID' });
-      }
-
-      const currentUser = await fastify.prisma.user.findUnique({
-        where: { userId: request.user!.sub },
-      });
-
-      if (!currentUser) {
-        return sendResponse(reply, 404, { error: 'User not found' });
-      }
-
-      const body = feedbackSchema.parse(request.body);
-      const listing = await fastify.prisma.listing.findUnique({
-        where: { id: listingId },
-        select: { id: true, userId: true },
-      });
-
-      if (!listing) {
-        return sendResponse(reply, 404, { error: 'Listing not found' });
-      }
-
-      if (listing.userId === currentUser.id) {
-        return sendResponse(reply, 400, { error: 'You cannot leave feedback on your own listing' });
-      }
-
-      const contactReveal = await fastify.prisma.contactReveal.findUnique({
-        where: {
-          listingId_buyerId: {
+        const feedback = await fastify.prisma.listingFeedback.create({
+          data: {
             listingId,
             buyerId: currentUser.id,
+            sellerId: listing.userId,
+            rating: body.rating,
+            comment: body.comment,
           },
-        },
-      });
+        });
 
-      if (!contactReveal) {
-        return sendResponse(reply, 403, { error: 'Reveal contact information before leaving feedback' });
-      }
-
-      const feedback = await fastify.prisma.listingFeedback.create({
-        data: {
+        await rewardService.maybeGrantBuyerFeedbackRewards({
           listingId,
           buyerId: currentUser.id,
           sellerId: listing.userId,
           rating: body.rating,
-          comment: body.comment,
-        },
-      });
+        });
 
-      await rewardService.maybeGrantBuyerFeedbackRewards({
-        listingId,
-        buyerId: currentUser.id,
-        sellerId: listing.userId,
-        rating: body.rating,
-      });
+        return sendResponse(reply, 201, { feedback });
+      } catch (error) {
+        if (error instanceof z.ZodError) {
+          return sendResponse(reply, 400, { error: error.issues });
+        }
 
-      return sendResponse(reply, 201, { feedback });
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return sendResponse(reply, 400, { error: error.issues });
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          return sendResponse(reply, 409, {
+            error: 'Feedback has already been submitted for this listing',
+          });
+        }
+
+        fastify.log.error(error);
+        return sendResponse(reply, 500, { error: 'Internal Server Error' });
       }
-
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-        return sendResponse(reply, 409, { error: 'Feedback has already been submitted for this listing' });
-      }
-
-      fastify.log.error(error);
-      return sendResponse(reply, 500, { error: 'Internal Server Error' });
-    }
-  });
+    },
+  );
 
   // Update listing
   fastify.patch('/:id', async (request, reply) => {
@@ -790,9 +830,11 @@ export async function listingRoutes(fastify: FastifyInstance) {
       }
 
       if (request.user.sub !== userId) {
-        return sendResponse(reply, 403, { error: 'Access denied. You can only view your own listings.' });
+        return sendResponse(reply, 403, {
+          error: 'Access denied. You can only view your own listings.',
+        });
       }
-      
+
       // First find the user
       const user = await fastify.prisma.user.findUnique({
         where: { userId },
@@ -816,7 +858,7 @@ export async function listingRoutes(fastify: FastifyInstance) {
       return sendResponse(reply, 200, {
         listings: listings.map(maskSensitiveData),
         total: listings.length,
-        listingLimit: user.listingLimit
+        listingLimit: user.listingLimit,
       });
     } catch (error) {
       console.error('Error fetching user listings:', error);

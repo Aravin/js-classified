@@ -1,13 +1,11 @@
-import { z } from 'zod';
-
 export const uploadSchema = {
   params: {
     type: 'object',
     properties: {
-      listingId: { type: 'number' }
+      listingId: { type: 'number' },
     },
-    required: ['listingId']
-  }
+    required: ['listingId'],
+  },
 };
 
 export type UploadParams = {

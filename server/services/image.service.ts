@@ -17,7 +17,7 @@ interface PreparedImageUpload {
 export class ImageService {
   static async prepareUploads(
     files: { buffer: Buffer; order: number }[],
-    options?: { watermark?: boolean }
+    options?: { watermark?: boolean },
   ): Promise<PreparedImageUpload[]> {
     const concurrencyLimit = 2;
     const uploadResults: PreparedImageUpload[] = [];
@@ -46,18 +46,18 @@ export class ImageService {
           width: config.upload.thumbnailWidth,
           height: config.upload.thumbnailHeight,
           quality: config.upload.quality,
-          format: 'webp'
+          format: 'webp',
         });
 
         return {
           path: result.url,
           thumbnailPath: thumbnailUrl,
           order,
-          publicId: result.publicId
+          publicId: result.publicId,
         };
       });
 
-      uploadResults.push(...await Promise.all(batchPromises));
+      uploadResults.push(...(await Promise.all(batchPromises)));
     }
 
     return uploadResults;
@@ -66,12 +66,12 @@ export class ImageService {
   static async createImageRecords(
     prisma: PrismaClient | any,
     listingId: number,
-    uploads: PreparedImageUpload[]
+    uploads: PreparedImageUpload[],
   ): Promise<any[]> {
     const createOperations = uploads.map(({ path, thumbnailPath, order }) =>
       prisma.image.create({
-        data: { path, thumbnailPath, order, listingId }
-      })
+        data: { path, thumbnailPath, order, listingId },
+      }),
     );
 
     return typeof prisma.$transaction === 'function'
@@ -83,11 +83,11 @@ export class ImageService {
     prisma: PrismaClient | any,
     files: { buffer: Buffer; order: number }[],
     listingId: number,
-    options?: { watermark?: boolean }
+    options?: { watermark?: boolean },
   ): Promise<any[]> {
     console.log(`Starting upload of ${files.length} images for listing ${listingId}`);
     let uploadResults: PreparedImageUpload[] = [];
-    
+
     try {
       uploadResults = await this.prepareUploads(files, options);
       console.log('Creating database records for', uploadResults.length, 'images');
@@ -114,9 +114,9 @@ export class ImageService {
       const images = await prisma.image.findMany({
         where: {
           id: {
-            in: imageIds
-          }
-        }
+            in: imageIds,
+          },
+        },
       });
 
       if (!images.length) {
@@ -124,18 +124,20 @@ export class ImageService {
       }
 
       // Delete from storage provider
-      const deleteResults = await Promise.all(images.map(async (image) => {
-        // Find the provider that can handle this URL
-        const publicId = storageProvider.extractPublicId(image.path);
-        if (!publicId) {
-          throw new Error(`Could not extract public ID from URL: ${image.path}`);
-        }
-        const deleted = await storageProvider.delete(publicId);
-        if (!deleted) {
-          throw new Error(`Storage provider failed to delete image: ${image.path}`);
-        }
-        return deleted;
-      }));
+      const deleteResults = await Promise.all(
+        images.map(async (image) => {
+          // Find the provider that can handle this URL
+          const publicId = storageProvider.extractPublicId(image.path);
+          if (!publicId) {
+            throw new Error(`Could not extract public ID from URL: ${image.path}`);
+          }
+          const deleted = await storageProvider.delete(publicId);
+          if (!deleted) {
+            throw new Error(`Storage provider failed to delete image: ${image.path}`);
+          }
+          return deleted;
+        }),
+      );
 
       if (deleteResults.length !== images.length) {
         throw new Error('Not all images were deleted from storage');
@@ -145,27 +147,35 @@ export class ImageService {
       await prisma.image.deleteMany({
         where: {
           id: {
-            in: imageIds
-          }
-        }
+            in: imageIds,
+          },
+        },
       });
 
       return true;
     } catch (error) {
-      throw new Error(`Failed to delete images: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      throw new Error(
+        `Failed to delete images: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
     }
   }
 
   static async deleteStoredImagesByUrls(urls: string[]) {
-    const publicIds = Array.from(new Set(urls
-      .map((url) => storageProvider.extractPublicId(url))
-      .filter((publicId): publicId is string => !!publicId)));
+    const publicIds = Array.from(
+      new Set(
+        urls
+          .map((url) => storageProvider.extractPublicId(url))
+          .filter((publicId): publicId is string => !!publicId),
+      ),
+    );
 
     if (!publicIds.length) {
       return;
     }
 
-    const results = await Promise.all(publicIds.map((publicId) => storageProvider.delete(publicId)));
+    const results = await Promise.all(
+      publicIds.map((publicId) => storageProvider.delete(publicId)),
+    );
     if (results.some((deleted) => !deleted)) {
       throw new Error('Failed to delete one or more stored images');
     }

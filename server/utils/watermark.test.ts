@@ -5,12 +5,12 @@ import { applyWatermark } from './watermark';
 describe('applyWatermark', () => {
   it('should successfully apply watermark and return a valid JPEG buffer', async () => {
     // Create a 200x200 red test image
-    const image = new Jimp(300, 200, 0xFF0000FF);
+    const image = new Jimp(300, 200, 0xff0000ff);
     const originalBuffer = await image.getBufferAsync(Jimp.MIME_JPEG);
 
     // Apply watermark
     const watermarkedBuffer = await applyWatermark(originalBuffer);
-    
+
     expect(watermarkedBuffer).toBeInstanceOf(Buffer);
     expect(watermarkedBuffer.length).toBeGreaterThan(0);
 

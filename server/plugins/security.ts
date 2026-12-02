@@ -80,7 +80,9 @@ export async function configureSecurityPlugins(fastify: FastifyInstance) {
       /<script/i, // XSS attempts
     ];
 
-    if (suspiciousPatterns.some(pattern => pattern.test(request.url) || pattern.test(userAgent))) {
+    if (
+      suspiciousPatterns.some((pattern) => pattern.test(request.url) || pattern.test(userAgent))
+    ) {
       fastify.log.warn({
         type: 'SECURITY_ALERT',
         message: 'Suspicious request detected',

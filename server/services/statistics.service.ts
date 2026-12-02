@@ -18,7 +18,7 @@ export class StatisticsService {
   async getDailyStatistics(date?: Date): Promise<DailyStatistics> {
     const targetDate = date || new Date();
     targetDate.setHours(0, 0, 0, 0);
-    
+
     const startOfDay = new Date(targetDate);
     const endOfDay = new Date(targetDate);
     endOfDay.setHours(23, 59, 59, 999);
@@ -78,4 +78,3 @@ export class StatisticsService {
     return this.getDailyStatistics(yesterday);
   }
 }
-

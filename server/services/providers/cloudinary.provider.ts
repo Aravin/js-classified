@@ -1,6 +1,10 @@
 import { v2 as cloudinary } from 'cloudinary';
-import { StorageProvider, UploadResult, UploadOptions, ThumbnailOptions } from '../storage.interface';
-import { config } from '../../config/config';
+import {
+  StorageProvider,
+  UploadResult,
+  UploadOptions,
+  ThumbnailOptions,
+} from '../storage.interface';
 
 export class CloudinaryProvider implements StorageProvider {
   readonly supportsWatermark = true;
@@ -48,21 +52,25 @@ export class CloudinaryProvider implements StorageProvider {
                   crop: 'fill',
                   quality: options.quality,
                   fetch_format: 'auto',
-                  flags: 'progressive'
+                  flags: 'progressive',
                 },
-                ...(options.watermark ? [{
-                  overlay: {
-                    font_family: 'Arial',
-                    font_size: 28,
-                    font_weight: 'bold',
-                    text: 'locful.com'
-                  },
-                  color: '#ffffff',
-                  opacity: 60,
-                  gravity: 'south_east',
-                  x: 15,
-                  y: 15
-                }] : [])
+                ...(options.watermark
+                  ? [
+                      {
+                        overlay: {
+                          font_family: 'Arial',
+                          font_size: 28,
+                          font_weight: 'bold',
+                          text: 'locful.com',
+                        },
+                        color: '#ffffff',
+                        opacity: 60,
+                        gravity: 'south_east',
+                        x: 15,
+                        y: 15,
+                      },
+                    ]
+                  : []),
               ],
               timeout: 60000,
             },
@@ -74,7 +82,7 @@ export class CloudinaryProvider implements StorageProvider {
               } else {
                 reject(new Error('No result from Cloudinary'));
               }
-            }
+            },
           );
 
           uploadStream.on('error', (error) => {
@@ -93,7 +101,7 @@ export class CloudinaryProvider implements StorageProvider {
         if (attempt === maxRetries) {
           throw error;
         }
-        await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+        await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
       }
     }
     throw new Error('Upload failed after all retries');
@@ -105,7 +113,7 @@ export class CloudinaryProvider implements StorageProvider {
       height: options.height,
       crop: 'fill',
       quality: options.quality,
-      format: options.format || 'webp'
+      format: options.format || 'webp',
     });
   }
 
@@ -114,8 +122,3 @@ export class CloudinaryProvider implements StorageProvider {
     return result.result === 'ok' || result.result === 'not found';
   }
 }
-
-
-
-
-

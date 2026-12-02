@@ -25,10 +25,7 @@ export const createUserSchema = {
     avatar: { type: 'string', format: 'uri' },
     listingLimit: { type: ['integer', 'null'], minimum: 0 },
   },
-  anyOf: [
-    { required: ['email'] },
-    { required: ['phone'] }
-  ]
+  anyOf: [{ required: ['email'] }, { required: ['phone'] }],
 };
 
 // Schema for updating user
@@ -66,26 +63,31 @@ export const userListingsQuerySchema = {
 };
 
 // Zod schemas for type inference
-const zodCreateUserSchema = z.object({
+export const zodCreateUserSchema = z.object({
   userId: z.string(),
   ...userBaseSchema,
 });
 
-const zodUpdateUserSchema = z.object({
-  ...userBaseSchema,
-}).refine((data) => {
-  return Object.keys(data).length > 0;
-}, {
-  message: "At least one field must be provided for update"
-});
+export const zodUpdateUserSchema = z
+  .object({
+    ...userBaseSchema,
+  })
+  .refine(
+    (data) => {
+      return Object.keys(data).length > 0;
+    },
+    {
+      message: 'At least one field must be provided for update',
+    },
+  );
 
-const zodUserQuerySchema = z.object({
+export const zodUserQuerySchema = z.object({
   page: z.number().int().min(1).default(1),
   limit: z.number().int().min(1).max(50).default(10),
   search: z.string().optional(),
 });
 
-const zodUserListingsQuerySchema = z.object({
+export const zodUserListingsQuerySchema = z.object({
   page: z.number().int().min(1).default(1),
   limit: z.number().int().min(1).max(50).default(10),
   status: z.nativeEnum(ListingStatus).optional(),

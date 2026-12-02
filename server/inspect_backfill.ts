@@ -25,31 +25,33 @@ async function main() {
       createdAt: true,
     },
   });
-  
+
   // Format for display
-  const formattedEvents = rewardEvents.map(event => ({
+  const formattedEvents = rewardEvents.map((event) => ({
     ...event,
     metadata: JSON.stringify(event.metadata),
     createdAt: event.createdAt.toISOString(),
   }));
   console.table(formattedEvents);
 
-  const backfillEvents = rewardEvents.filter(e => {
+  const backfillEvents = rewardEvents.filter((e) => {
     const meta = e.metadata as any;
     return meta && meta.source === 'backfill';
   });
-  
+
   console.log('\n--- Backfill Events ---');
-  console.table(backfillEvents.map(event => ({
-    ...event,
-    metadata: JSON.stringify(event.metadata),
-    createdAt: event.createdAt.toISOString(),
-  })));
+  console.table(
+    backfillEvents.map((event) => ({
+      ...event,
+      metadata: JSON.stringify(event.metadata),
+      createdAt: event.createdAt.toISOString(),
+    })),
+  );
 
   // Check for today's date in dedupeKey
   const today = new Date().toISOString().split('T')[0];
-  const todayBackfill = backfillEvents.filter(e => e.dedupeKey.includes(today));
-  
+  const todayBackfill = backfillEvents.filter((e) => e.dedupeKey.includes(today));
+
   if (todayBackfill.length > 0) {
     console.log('\nFound backfill events for today:', today);
     console.table(todayBackfill);

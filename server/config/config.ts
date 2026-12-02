@@ -38,7 +38,7 @@ export function validateEnvConfig(): void {
   if (missing.length > 0) {
     console.error('❌ Missing required environment variables:');
     console.error('');
-    missing.forEach(variable => {
+    missing.forEach((variable) => {
       console.error(`   - ${variable}`);
     });
     console.error('');
@@ -66,9 +66,9 @@ export const config = {
     viewerKeySecret: process.env.VIEWER_KEY_SECRET?.trim() ?? '',
   },
   cors: {
-    origin: process.env.CORS_ORIGIN 
-      ? process.env.CORS_ORIGIN.split(',').map(url => url.trim())
-      : ['http://localhost:5173'],  // Default to localhost for development
+    origin: process.env.CORS_ORIGIN
+      ? process.env.CORS_ORIGIN.split(',').map((url) => url.trim())
+      : ['http://localhost:5173'], // Default to localhost for development
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
     credentials: true,
@@ -90,7 +90,7 @@ export const config = {
     mainImageWidth: 1200,
     mainImageHeight: 800,
     quality: 80,
-    folder: 'classified'
+    folder: 'classified',
   },
   email: {
     enabled: process.env.EMAIL_ENABLED === 'true',
@@ -121,10 +121,10 @@ export const config = {
   },
   crawler: {
     enabled: process.env.CRAWLER_ENABLED !== 'false',
-    supportedSites: process.env.CRAWLER_SUPPORTED_SITES 
-      ? process.env.CRAWLER_SUPPORTED_SITES.split(',').map(s => s.trim().toLowerCase()) 
+    supportedSites: process.env.CRAWLER_SUPPORTED_SITES
+      ? process.env.CRAWLER_SUPPORTED_SITES.split(',').map((s) => s.trim().toLowerCase())
       : ['olx'],
     showCrawledItems: process.env.SHOW_CRAWLED_ITEMS !== 'false',
     maxImagesPerListing: Number(process.env.CRAWLER_MAX_IMAGES_PER_LISTING) || 2,
-  }
+  },
 };

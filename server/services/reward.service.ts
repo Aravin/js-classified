@@ -45,13 +45,15 @@ export const REWARD_CATALOG: Array<{
     action: RewardAction.LISTING_UNIQUE_VIEW,
     points: REWARD_POINTS[RewardAction.LISTING_UNIQUE_VIEW],
     title: 'Unique listing view',
-    description: 'Earn points when a buyer or visitor views your listing for the first time that day.',
+    description:
+      'Earn points when a buyer or visitor views your listing for the first time that day.',
   },
   {
     action: RewardAction.BUYER_FEEDBACK_SUBMITTED,
     points: REWARD_POINTS[RewardAction.BUYER_FEEDBACK_SUBMITTED],
     title: 'Buyer feedback submitted',
-    description: 'Earn points when you submit eligible feedback after revealing seller contact info.',
+    description:
+      'Earn points when you submit eligible feedback after revealing seller contact info.',
   },
   {
     action: RewardAction.BUYER_FEEDBACK_RECEIVED,
@@ -137,7 +139,11 @@ export function buildProfileCompleteDedupeKey(userId: number): string {
   return `profile-complete:${userId}`;
 }
 
-export function buildListingViewDedupeKey(listingId: number, viewerKey: string, date = new Date()): string {
+export function buildListingViewDedupeKey(
+  listingId: number,
+  viewerKey: string,
+  date = new Date(),
+): string {
   return `listing-view:${listingId}:${viewerKey}:${startOfUtcDay(date).toISOString().slice(0, 10)}`;
 }
 
@@ -145,7 +151,11 @@ export function buildBuyerFeedbackSubmittedDedupeKey(listingId: number, buyerId:
   return `feedback-submitted:${listingId}:${buyerId}`;
 }
 
-export function buildBuyerFeedbackReceivedDedupeKey(listingId: number, sellerId: number, buyerId: number): string {
+export function buildBuyerFeedbackReceivedDedupeKey(
+  listingId: number,
+  sellerId: number,
+  buyerId: number,
+): string {
   return `feedback-received:${listingId}:${sellerId}:${buyerId}`;
 }
 

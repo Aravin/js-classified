@@ -35,7 +35,7 @@ export class EmailService {
   constructor(config: EmailConfig) {
     this.provider = config.provider;
     this.from = config.from;
-    this.to = config.to.split(',').map(email => email.trim());
+    this.to = config.to.split(',').map((email) => email.trim());
 
     if (config.provider === 'smtp') {
       this.transporter = nodemailer.createTransport({
@@ -54,7 +54,7 @@ export class EmailService {
    */
   async sendDailyStatisticsReport(stats: DailyStatistics): Promise<void> {
     const subject = `Daily Statistics Report - ${stats.date}`;
-    
+
     const html = this.generateStatisticsEmailHTML(stats);
     const text = this.generateStatisticsEmailText(stats);
 
@@ -211,4 +211,3 @@ This is an automated daily report from JS Classified Server
     }
   }
 }
-

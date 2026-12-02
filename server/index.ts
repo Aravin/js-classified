@@ -26,7 +26,7 @@ validateSecurityConfig();
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET
+  api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
 const server = fastify({
@@ -99,11 +99,17 @@ if (config.email.enabled) {
 
   // Validate configuration based on provider
   if (!config.email.from || !config.email.to) {
-    console.warn('⚠️  Email is enabled but missing required configuration (EMAIL_FROM or EMAIL_TO). Daily reports will be disabled.');
+    console.warn(
+      '⚠️  Email is enabled but missing required configuration (EMAIL_FROM or EMAIL_TO). Daily reports will be disabled.',
+    );
   } else if (isSMTP && (!config.email.user || !config.email.password)) {
-    console.warn('⚠️  SMTP email is enabled but missing required configuration (EMAIL_USER or EMAIL_PASSWORD). Daily reports will be disabled.');
+    console.warn(
+      '⚠️  SMTP email is enabled but missing required configuration (EMAIL_USER or EMAIL_PASSWORD). Daily reports will be disabled.',
+    );
   } else if (isSendGrid && !config.email.sendgridApiKey) {
-    console.warn('⚠️  SendGrid email is enabled but missing required configuration (SENDGRID_API_KEY). Daily reports will be disabled.');
+    console.warn(
+      '⚠️  SendGrid email is enabled but missing required configuration (SENDGRID_API_KEY). Daily reports will be disabled.',
+    );
   } else {
     if (isSMTP) {
       emailService = new EmailService({
@@ -141,7 +147,9 @@ if (config.email.enabled) {
 // Setup daily statistics report cron job
 if (config.cron.dailyReportEnabled) {
   if (!config.cron.jobSecret) {
-    console.warn('⚠️  CRON_DAILY_REPORT_ENABLED is true but CRON_JOB_SECRET is not set. Requests from Cloud Scheduler will be rejected.');
+    console.warn(
+      '⚠️  CRON_DAILY_REPORT_ENABLED is true but CRON_JOB_SECRET is not set. Requests from Cloud Scheduler will be rejected.',
+    );
   }
 
   if (!emailService) {
@@ -247,13 +255,13 @@ server.register(async (fastify) => {
       request.log.info('Starting image cleanup job...');
       const listings = await prisma.listing.findMany({
         where: {
-          externalLink: { not: null }
+          externalLink: { not: null },
         },
         include: {
           images: {
-            orderBy: { order: 'asc' }
-          }
-        }
+            orderBy: { order: 'asc' },
+          },
+        },
       });
 
       let totalDeleted = 0;
@@ -276,7 +284,7 @@ server.register(async (fastify) => {
             } else {
               validImages.push(img);
             }
-          } catch (err) {
+          } catch {
             imageIdsToDelete.push(img.id);
           }
         }
@@ -284,8 +292,8 @@ server.register(async (fastify) => {
         // Limit to 3 images
         const keptImages = validImages.slice(0, 3);
         const excessImages = validImages.slice(3);
-        
-        excessImages.forEach(img => {
+
+        excessImages.forEach((img) => {
           imageIdsToDelete.push(img.id);
         });
 
@@ -306,7 +314,7 @@ server.register(async (fastify) => {
             totalUpdated++;
             await prisma.image.update({
               where: { id: img.id },
-              data: { order: i }
+              data: { order: i },
             });
           }
         }
@@ -324,7 +332,6 @@ server.register(async (fastify) => {
       });
     }
   });
-
 });
 
 console.log('🌐 Crawler cron endpoint ready at POST /internal/cron/crawl');
@@ -352,7 +359,10 @@ server.get('/health', async (request, reply) => {
     await prisma.$queryRaw`SELECT 1`;
     checks.database = { status: 'ok', message: 'Database connection successful' };
   } catch (error) {
-    checks.database = { status: 'error', message: `Database connection failed: ${(error as Error).message}` };
+    checks.database = {
+      status: 'error',
+      message: `Database connection failed: ${(error as Error).message}`,
+    };
     overallStatus = 'error';
   }
 
@@ -368,7 +378,10 @@ server.get('/health', async (request, reply) => {
       overallStatus = 'error';
     }
   } catch (error) {
-    checks.cloudinary = { status: 'error', message: `Cloudinary check failed: ${(error as Error).message}` };
+    checks.cloudinary = {
+      status: 'error',
+      message: `Cloudinary check failed: ${(error as Error).message}`,
+    };
     overallStatus = 'error';
   }
 
