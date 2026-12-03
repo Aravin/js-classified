@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import fp from 'fastify-plugin';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 
@@ -9,7 +10,12 @@ import rateLimit from '@fastify/rate-limit';
  * Access-Control-Allow-Origin is included on ALL responses, including 401 errors.
  */
 
-export async function configureSecurityPlugins(fastify: FastifyInstance) {
+/**
+ * Wrapped with fastify-plugin so the hooks and rate limiter apply to routes
+ * registered on the root instance. Without this, Fastify's encapsulation means
+ * the plugin only protects routes registered inside it (none).
+ */
+async function securityPlugins(fastify: FastifyInstance) {
   // A05 - Security Misconfiguration: Secure headers via Helmet
   await fastify.register(helmet, {
     contentSecurityPolicy: {
@@ -108,3 +114,7 @@ export async function configureSecurityPlugins(fastify: FastifyInstance) {
     }
   });
 }
+
+export const configureSecurityPlugins = fp(securityPlugins, {
+  name: 'security-plugins',
+});
