@@ -79,9 +79,11 @@
   />
 </svelte:head>
 
-<div class="container mx-auto px-4 py-8">
+<div class="py-4">
   <!-- Filters and Sort -->
-  <div class="mb-8 flex flex-wrap items-center justify-between gap-4">
+  <div
+    class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-base-200 bg-base-100 px-4 py-3 shadow-sm"
+  >
     <!-- Left side: Sort Buttons -->
     <SortButtons {sortBy} {order} disabled={data.pagination.total === 0} onSort={handleSort} />
 
@@ -104,7 +106,7 @@
             });
           }}
         />
-        <span class="label-text">Show listings with images only</span>
+        <span class="label-text text-sm">Show listings with images only</span>
       </label>
     </div>
   </div>
@@ -119,7 +121,7 @@
 
   <!-- Fallback Note -->
   {#if data.fallbackType && data.fallbackType !== 'none' && data.listings.length > 0}
-    <div class="mb-4 rounded-lg border border-warning/30 bg-warning/10 p-4">
+    <div class="mb-4 rounded-xl border border-warning/30 bg-warning/10 p-4">
       <div class="flex items-start gap-2">
         <Icon icon="material-symbols:info-outline" class="mt-0.5 flex-shrink-0 text-warning" />
         <div class="text-sm">
@@ -147,7 +149,6 @@
   <ListingGrid listings={data.listings} />
 
   <!-- Pagination -->
-  <!-- Replace the existing Pagination component with this -->
   {#if data.listings.length > 0}
     <Pagination {currentPage} {totalPages} onPageChange={handlePageChange} />
   {/if}

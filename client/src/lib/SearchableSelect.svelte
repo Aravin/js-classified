@@ -93,23 +93,23 @@
 </script>
 
 <div class="searchable-select-container relative">
-  <div class="input-group relative">
+  <div
+    class="input-group relative {icon ? 'has-icon' : ''} {searchTerm || displayTerm
+      ? 'has-right-button'
+      : ''}"
+  >
     {#if icon}
-      <button
-        class="btn btn-square btn-primary absolute left-0 top-0 z-10 rounded-r-none"
-        type="button"
+      <span
+        class="pointer-events-none absolute left-0 top-0 z-10 flex h-full w-12 items-center justify-center text-base-content/40"
         aria-hidden="true"
-        tabindex="-1"
       >
         <Icon {icon} class="h-5 w-5" />
-      </button>
+      </span>
     {/if}
     <input
       type="text"
-      class="input input-bordered w-full {icon ? 'pl-12' : ''} {searchTerm || displayTerm
-        ? 'has-right-button pr-12'
-        : ''} relative focus:outline-none focus:ring-2 focus:ring-primary {error
-        ? 'ring-2 ring-error'
+      class="input input-bordered w-full rounded-full text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 {error
+        ? 'input-error'
         : ''}"
       {placeholder}
       bind:value={displayTerm}
@@ -124,23 +124,30 @@
     />
     {#if searchTerm || displayTerm}
       <button
-        class="reset-button btn btn-square btn-ghost absolute right-0 top-0 z-10 hover:bg-base-200"
+        class="reset-button btn btn-circle btn-ghost btn-sm absolute right-1 top-1/2 z-10 -translate-y-1/2 hover:bg-base-200"
         type="button"
         on:mousedown={handleReset}
         aria-label="Clear selection"
         tabindex="-1"
       >
-        <Icon icon="material-symbols:close" class="h-5 w-5" />
+        <Icon icon="material-symbols:close" class="h-4 w-4" />
       </button>
     {/if}
   </div>
 
   {#if showDropdown}
-    <ul id={dropdownId} class="dropdown-options" role="listbox">
+    <ul
+      id={dropdownId}
+      class="absolute left-0 right-0 z-50 mt-2 max-h-60 overflow-y-auto rounded-2xl border border-base-200 bg-base-100 py-1.5 shadow-lg"
+      role="listbox"
+    >
       {#each filteredOptions as option, i (option.key)}
         <li
           id="option-{option.key}"
-          class="dropdown-option {i === activeIndex ? 'bg-primary/10' : ''}"
+          class="block cursor-pointer truncate px-4 py-2 text-sm transition-colors hover:bg-base-200 {i ===
+          activeIndex
+            ? 'bg-primary/10 text-primary'
+            : ''} {searchTerm === option.value ? 'font-semibold text-primary' : ''}"
           role="option"
           aria-selected={searchTerm === option.value}
           on:mousedown={() => selectOption(option)}
@@ -158,29 +165,15 @@
     width: 100%;
   }
 
-  .input-group {
-    position: relative;
+  .input-group.has-icon input {
+    padding-left: 3rem;
   }
 
-  .input-group input {
-    width: 100%;
-    padding-left: 56px;
-  }
-
-  .input-group input.has-right-button {
-    padding-right: 56px;
-  }
-
-  .input-group button {
-    position: absolute;
-    left: 0;
-    top: 0;
+  .input-group.has-right-button input {
+    padding-right: 3rem;
   }
 
   .input-group button.reset-button {
-    left: auto;
-    right: 0;
-    border-radius: 0.5rem;
     opacity: 0;
     transition: opacity 0.2s ease;
     pointer-events: none;
@@ -190,33 +183,5 @@
   .input-group:focus-within button.reset-button {
     opacity: 1;
     pointer-events: auto;
-  }
-
-  .dropdown-options {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    background: white;
-    border: 1px solid #ddd;
-    border-radius: 0.5rem;
-    margin-top: 0.25rem;
-    max-height: 200px;
-    overflow-y: auto;
-    z-index: 50;
-    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
-  }
-
-  .dropdown-option {
-    padding: 0.5rem 1rem;
-    cursor: pointer;
-  }
-
-  .dropdown-option:hover {
-    background-color: #f3f4f6;
-  }
-
-  .dropdown-option:active {
-    background-color: #d0d0d0;
   }
 </style>

@@ -104,12 +104,12 @@
   }
 </script>
 
-<header class="border-b bg-base-100 shadow-sm">
+<header class="sticky top-0 z-40 border-b border-base-200/80 bg-base-100/90 backdrop-blur-md">
   <div class="container mx-auto px-4">
     <!-- Top bar with logo and auth buttons -->
-    <div class="flex h-16 items-center justify-between">
-      <a href="/" class="flex items-center space-x-2">
-        <Icon icon="material-symbols:store" class="text-primary" font-size="32" />
+    <div class="flex h-14 items-center justify-between">
+      <a href="/" class="flex items-center gap-2">
+        <Icon icon="material-symbols:store" class="text-primary" font-size="28" />
         <h1 class="text-xl font-bold tracking-tight">
           <span>locful.com</span>
         </h1>
@@ -125,7 +125,7 @@
     </div>
 
     <!-- Search bar section -->
-    <div class="flex flex-col gap-3 pb-4 md:flex-row md:items-center md:space-x-3">
+    <div class="flex flex-col gap-2 pb-3 md:flex-row md:items-center md:gap-3">
       <div class="form-control flex-1">
         <SearchableSelect
           options={locations}
@@ -145,20 +145,21 @@
       </div>
 
       <div class="form-control flex-1">
-        <div class="input-group relative">
+        <div class="relative">
           <input
             type="text"
             placeholder="Search for anything..."
-            class="input input-bordered w-full focus:outline-none focus:ring-2 focus:ring-primary"
+            class="input input-bordered w-full rounded-full pr-14 text-base focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
             aria-label="Search listings"
             bind:value={search}
             on:keydown={handleKeyPress}
           />
           <button
-            class="btn btn-square btn-primary absolute right-0 top-0 rounded-l-none"
+            class="btn btn-circle btn-primary btn-sm absolute right-1.5 top-1/2 -translate-y-1/2 border-0"
+            aria-label="Search"
             on:click={handleSearch}
           >
-            <Icon icon="material-symbols:search" font-size="24" />
+            <Icon icon="material-symbols:search" font-size="20" />
           </button>
         </div>
       </div>
@@ -171,7 +172,7 @@
 </main>
 
 <footer class="border-t bg-neutral">
-  <div class="container mx-auto px-4 py-12">
+  <div class="container mx-auto px-4 py-10">
     <!-- Logo and description -->
     <div class="mb-10 text-center">
       <a href="/" class="inline-flex items-center space-x-2">

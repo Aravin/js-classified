@@ -8,14 +8,19 @@
 
 <a
   href="/list/{listing.slug}"
-  class="card card-compact bg-base-100 shadow-xl transition-shadow hover:shadow-2xl"
+  class="group flex flex-col overflow-hidden rounded-2xl border border-base-200/70 bg-base-100 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
 >
-  <figure class="relative aspect-video bg-gray-100">
+  <figure class="relative aspect-video overflow-hidden bg-base-200/60">
     {#if listing.images?.[0]}
-      <img src={listing.images[0].path} alt={listing.title} class="h-full w-full object-cover" />
+      <img
+        src={listing.images[0].path}
+        alt={listing.title}
+        loading="lazy"
+        class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+      />
     {:else}
       <div class="flex h-full w-full items-center justify-center">
-        <Icon icon="material-symbols:image" class="text-4xl text-gray-400" />
+        <Icon icon="material-symbols:image" class="text-5xl text-base-content/20" />
       </div>
     {/if}
     {#if listing.externalLink}
@@ -27,20 +32,24 @@
       </div>
     {/if}
   </figure>
-  <div class="card-body">
-    <h2 class="card-title line-clamp-2 text-lg">{listing.title}</h2>
+  <div class="flex flex-1 flex-col gap-1.5 p-4">
+    <h2
+      class="line-clamp-2 text-base font-semibold leading-snug transition-colors group-hover:text-primary"
+    >
+      {listing.title}
+    </h2>
     {#if listing.price}
-      <p class="text-xl font-bold text-primary">
+      <p class="text-lg font-bold text-primary">
         {formatCurrency(Number(listing.price))}
       </p>
     {/if}
-    <div class="flex flex-col gap-1">
-      <div class="flex items-center gap-2 text-sm text-gray-500">
-        <Icon icon="material-symbols:location-on" />
-        <span>{listing.location.name}, {listing.location.state}</span>
+    <div class="mt-auto flex flex-col gap-1 pt-2 text-sm text-base-content/60">
+      <div class="flex items-center gap-1.5">
+        <Icon icon="material-symbols:location-on" class="h-4 w-4" />
+        <span class="truncate">{listing.location.name}, {listing.location.state}</span>
       </div>
-      <div class="flex items-center gap-2 text-sm text-gray-500">
-        <Icon icon="material-symbols:schedule" />
+      <div class="flex items-center gap-1.5">
+        <Icon icon="material-symbols:schedule" class="h-4 w-4" />
         <span>{getExpiryDate(listing.createdAt)}</span>
       </div>
     </div>

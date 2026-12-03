@@ -9,7 +9,7 @@
 
 <div class="flex gap-2">
   <button
-    class="btn btn-sm {sortBy === 'price' ? 'btn-primary' : 'btn-ghost'}"
+    class="btn btn-sm rounded-full {sortBy === 'price' ? 'btn-primary' : 'btn-ghost'}"
     on:click={() => onSort('price')}
     {disabled}
   >
@@ -21,7 +21,7 @@
     {/if}
   </button>
   <button
-    class="btn btn-sm {sortBy === 'createdAt' ? 'btn-primary' : 'btn-ghost'}"
+    class="btn btn-sm rounded-full {sortBy === 'createdAt' ? 'btn-primary' : 'btn-ghost'}"
     on:click={() => onSort('createdAt')}
     {disabled}
   >

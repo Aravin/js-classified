@@ -14,6 +14,7 @@
   let locations: LocationCount[] = [];
   let isLoading = true;
   let error: string | null = null;
+  const skeletonSlots = [...Array(6).keys()];
 
   onMount(async () => {
     try {
@@ -76,27 +77,37 @@
 </script>
 
 {#if isLoading}
-  <div class="flex items-center justify-center py-12">
-    <Icon icon="material-symbols:sync-outline" class="animate-spin text-4xl text-primary" />
+  <div>
+    <h2 class="mb-4 flex items-center gap-2 text-xl font-bold tracking-tight">
+      <Icon icon="material-symbols:location-on" class="text-primary" />
+      Popular locations
+    </h2>
+    <div class="space-y-1 rounded-2xl border border-base-200 bg-base-100 p-4">
+      {#each skeletonSlots as n (n)}
+        <div class="h-9 animate-pulse rounded-lg bg-base-200/70"></div>
+      {/each}
+    </div>
   </div>
 {:else if error}
-  <div class="py-8 text-center text-error">
+  <div
+    class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-base-300 py-8 text-center text-error"
+  >
     <Icon icon="material-symbols:error-outline" class="mb-2 text-4xl" />
     <p>{error}</p>
   </div>
 {:else if locations.length > 0}
   <div class="mb-8">
-    <h2 class="mb-4 flex items-center gap-2 text-2xl font-bold">
+    <h2 class="mb-4 flex items-center gap-2 text-xl font-bold tracking-tight">
       <Icon icon="material-symbols:location-on" class="text-primary" />
-      Recent Locations
+      Popular locations
     </h2>
-    <div class="rounded-lg border border-base-200 bg-base-100 p-4">
+    <div class="rounded-2xl border border-base-200 bg-base-100 p-4">
       <ul class="space-y-1">
         {#each locations as { location } (location.key)}
           <li>
             <a
               href="/search?location={location.key}"
-              class="block rounded px-2 py-2 text-base-content transition-colors duration-200 hover:bg-base-200 hover:text-primary"
+              class="block rounded-lg px-3 py-2 text-sm font-medium text-base-content transition-colors duration-200 hover:bg-base-200 hover:text-primary"
             >
               {location.value}
             </a>

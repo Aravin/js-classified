@@ -13,9 +13,13 @@
     {/each}
   </div>
 {:else}
-  <div class="mt-8 text-center">
-    <Icon icon="material-symbols:search-off" class="text-6xl text-gray-400" />
-    <p class="mt-4 text-xl font-medium">No listings found</p>
-    <p class="mt-2 text-gray-600">Try adjusting your filters</p>
+  <div
+    class="mt-8 flex flex-col items-center justify-center rounded-2xl border border-dashed border-base-300 py-16 text-center"
+  >
+    <div class="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-base-200">
+      <Icon icon="material-symbols:search-off" class="text-3xl text-base-content/40" />
+    </div>
+    <p class="text-lg font-semibold text-base-content">No listings found</p>
+    <p class="mt-1 text-sm text-base-content/60">Try adjusting your filters or search term</p>
   </div>
 {/if}
