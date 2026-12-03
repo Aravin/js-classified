@@ -15,6 +15,7 @@ import { EmailService } from './services/email.service';
 import { CrawlerService } from './services/crawler/crawler.service';
 import { ImageService } from './services/image.service';
 import { ListingCleanupService } from './services/listing-cleanup.service';
+import { createPrismaClient } from './lib/prisma';
 
 // Validate environment variables before starting
 validateEnvConfig();
@@ -34,8 +35,10 @@ const server = fastify({
   trustProxy: config.server.trustProxy,
 });
 
-// Initialize Prisma
-const prisma = new PrismaClient();
+// Initialize Prisma with retry-on-connection-error support.
+// Neon scale-to-zero can drop the connection while the compute sleeps; the
+// wrapper retries the first query after a wake instead of returning a 500.
+const prisma = createPrismaClient() as unknown as PrismaClient;
 
 // Decorate fastify with prisma
 server.decorate('prisma', prisma);

@@ -1,6 +1,11 @@
 import { categories } from '$lib/categories/categories';
-import { config } from '$lib/config';
+import { config as appConfig } from '$lib/config';
 import type { RequestHandler } from './$types';
+
+// Sitemaps change slowly; cache them at the edge for an hour.
+export const config = {
+  isr: { expiration: 3600 },
+};
 
 const BASE_URL = 'https://locful.com';
 
@@ -47,7 +52,7 @@ export const GET: RequestHandler = async ({ fetch }) => {
 
   // Fetch and add active listings
   try {
-    const response = await fetch(`${config.api.baseUrl}/listings/sitemap`);
+    const response = await fetch(`${appConfig.api.baseUrl}/listings/sitemap`);
     if (response.ok) {
       const listings = await response.json();
       if (Array.isArray(listings)) {

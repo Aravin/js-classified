@@ -1,7 +1,18 @@
-import { config } from '$lib/config';
+import { config as appConfig } from '$lib/config';
 import type { PageLoad } from './$types';
 import { categories } from '$lib/categories/categories';
 import type { ListingType } from '$lib/types';
+
+// Cache category pages at the Vercel edge. Crawlers hitting the same category
+// then get the cached HTML instead of fanning out to the API every time.
+export const config = {
+  isr: {
+    expiration: 300,
+    // Vercel ignores query params that are not listed here, so pagination and
+    // filter links would otherwise serve whichever variant was cached first.
+    allowQuery: ['page', 'sortBy', 'order', 'hasImages', 'location'],
+  },
+};
 
 interface ApiResponse {
   listings: ListingType[];
@@ -22,7 +33,7 @@ export const load = (async ({ url, params, fetch }) => {
 
   // Get other search parameters
   const page = Number(url.searchParams.get('page')) || 1;
-  const limit = config.pagination.defaultLimit;
+  const limit = appConfig.pagination.defaultLimit;
   const sortBy = url.searchParams.get('sortBy') || 'createdAt';
   const order = url.searchParams.get('order') || 'desc';
   const hasImages = url.searchParams.get('hasImages') === 'true';
@@ -39,7 +50,7 @@ export const load = (async ({ url, params, fetch }) => {
 
   try {
     // First try: exact match (category + location if provided)
-    const response = await fetch(`${config.api.baseUrl}/listings?${searchParams.toString()}`);
+    const response = await fetch(`${appConfig.api.baseUrl}/listings?${searchParams.toString()}`);
 
     if (!response.ok) {
       throw new Error('Failed to fetch listings');
@@ -60,7 +71,7 @@ export const load = (async ({ url, params, fetch }) => {
       fallbackParamsNoImages.set('order', order);
 
       const fallbackResponseNoImages = await fetch(
-        `${config.api.baseUrl}/listings?${fallbackParamsNoImages.toString()}`,
+        `${appConfig.api.baseUrl}/listings?${fallbackParamsNoImages.toString()}`,
       );
 
       if (fallbackResponseNoImages.ok) {
@@ -85,7 +96,7 @@ export const load = (async ({ url, params, fetch }) => {
       fallbackParams1.set('order', order);
 
       const fallbackResponse1 = await fetch(
-        `${config.api.baseUrl}/listings?${fallbackParams1.toString()}`,
+        `${appConfig.api.baseUrl}/listings?${fallbackParams1.toString()}`,
       );
 
       if (fallbackResponse1.ok) {
@@ -107,7 +118,7 @@ export const load = (async ({ url, params, fetch }) => {
         fallbackParams2.set('order', order);
 
         const fallbackResponse2 = await fetch(
-          `${config.api.baseUrl}/listings?${fallbackParams2.toString()}`,
+          `${appConfig.api.baseUrl}/listings?${fallbackParams2.toString()}`,
         );
 
         if (fallbackResponse2.ok) {
@@ -126,7 +137,7 @@ export const load = (async ({ url, params, fetch }) => {
         total: result.total,
         totalPages: result.totalPages,
         currentPage: result.page,
-        limit: config.pagination.defaultLimit,
+        limit: appConfig.pagination.defaultLimit,
         hasMore: result.page < result.totalPages,
       },
       category,
@@ -145,7 +156,7 @@ export const load = (async ({ url, params, fetch }) => {
         total: 0,
         totalPages: 1,
         currentPage: 1,
-        limit: config.pagination.defaultLimit,
+        limit: appConfig.pagination.defaultLimit,
         hasMore: false,
       },
       category,

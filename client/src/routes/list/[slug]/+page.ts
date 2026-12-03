@@ -1,11 +1,16 @@
 import type { PageLoad } from './$types';
-import { config } from '$lib/config';
+import { config as appConfig } from '$lib/config';
 import { error } from '@sveltejs/kit';
+
+// Cache listing detail pages at the Vercel edge for 5 minutes.
+export const config = {
+  isr: { expiration: 300 },
+};
 
 export const load: PageLoad = async ({ params, fetch }) => {
   try {
     const id = params.slug;
-    const response = await fetch(`${config.api.baseUrl}/listings/${id}`);
+    const response = await fetch(`${appConfig.api.baseUrl}/listings/${id}`);
     if (!response.ok) {
       throw error(response.status, 'Failed to fetch listing');
     }

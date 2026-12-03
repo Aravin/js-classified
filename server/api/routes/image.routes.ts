@@ -6,6 +6,7 @@ import { uploadSchema, UploadParams } from '../schemas/upload.schema';
 import { config } from '../../config/config';
 import { verifyAuth0Token } from '../../middleware/auth';
 import { validateFile } from '../../middleware/fileValidation';
+import { clearListingCache } from '../../utils/response-cache';
 
 interface DeleteImagesBody {
   imageIds: number[];
@@ -51,6 +52,13 @@ async function verifyListingOwnership(fastify: any, request: any, reply: any, li
 }
 
 export const imageRoutes: FastifyPluginAsync = async (fastify) => {
+  // Uploads/deletes/reorders change the cover image shown in cached lists.
+  fastify.addHook('onResponse', async (request, reply) => {
+    if (request.method !== 'GET' && reply.statusCode < 400) {
+      clearListingCache();
+    }
+  });
+
   // Register multipart
   await fastify.register(import('@fastify/multipart'), {
     limits: {

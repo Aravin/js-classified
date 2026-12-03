@@ -11,6 +11,7 @@ import { config } from '../../config/config';
 import { RewardService } from '../../services/reward.service';
 import { startOfUtcDay } from '../../utils/date-buckets';
 import { anonymizeViewerKey } from '../../utils/viewer-key';
+import { clearListingCache, listingsCache } from '../../utils/response-cache';
 
 const feedbackSchema = z.object({
   rating: z.number().int().min(1).max(5),
@@ -56,6 +57,29 @@ function maskSensitiveData(listing: any) {
 
 function sendResponse(reply: any, statusCode: number, data: any) {
   return reply.code(statusCode).send(data);
+}
+
+const PUBLIC_LISTING_CACHE_SECONDS = 30;
+
+/**
+ * Public listing data is identical for every anonymous visitor, so let shared
+ * caches hold it briefly. Authenticated responses are never cached because
+ * they can include extra fields (e.g. owner-only listing data).
+ */
+function setListingCacheHeaders(
+  reply: FastifyReply,
+  authenticated: boolean,
+  ttlSeconds = PUBLIC_LISTING_CACHE_SECONDS,
+) {
+  if (authenticated) {
+    reply.header('Cache-Control', 'private, no-store');
+  } else {
+    reply.header(
+      'Cache-Control',
+      `public, s-maxage=${ttlSeconds}, stale-while-revalidate=${ttlSeconds * 4}`,
+    );
+  }
+  reply.header('Vary', 'Authorization, Accept-Encoding');
 }
 
 async function getAuthenticatedUser(
@@ -118,6 +142,18 @@ async function getOwnedListing(
 
 export async function listingRoutes(fastify: FastifyInstance) {
   const rewardService = new RewardService(fastify.prisma);
+
+  // Any successful content mutation can change a cached list/detail response.
+  // View/contact/feedback posts are deliberately excluded: they happen on every
+  // page view and would otherwise clear the cache constantly.
+  fastify.addHook('onResponse', async (request, reply) => {
+    if (request.method === 'GET' || request.method === 'HEAD' || reply.statusCode >= 400) return;
+
+    const route = request.routeOptions?.url ?? request.url;
+    if (/\/(view|contact|feedback)$/.test(route)) return;
+
+    clearListingCache();
+  });
 
   // Create a new listing (in draft status)
   fastify.post('/', async (request, reply) => {
@@ -301,89 +337,118 @@ export async function listingRoutes(fastify: FastifyInstance) {
   });
 
   // Get all listings (exclude drafts by default)
-  fastify.get('/', async (request, reply) => {
-    try {
-      const queryParams = listingQuerySchema.parse(request.query);
-      const {
-        page = 1,
-        limit = 10,
-        categoryId,
-        locationId,
-        sortBy = 'createdAt',
-        order = 'desc',
-        search,
-        hasImages,
-      } = queryParams;
+  fastify.get(
+    '/',
+    {
+      // Crawlers hit this endpoint with many near-identical category queries.
+      // Keep a per-IP ceiling; ISR and the cache below absorb the normal bursts.
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+    },
+    async (request, reply) => {
+      try {
+        const queryParams = listingQuerySchema.parse(request.query);
+        const authenticated = Boolean(request.headers.authorization);
+        const cacheKey = `list:${request.raw.url ?? request.url}`;
 
-      const minDate = new Date();
-      minDate.setDate(minDate.getDate() - config.listing.expiryDays);
+        if (!authenticated) {
+          const cached = listingsCache.get(cacheKey);
+          if (cached) {
+            setListingCacheHeaders(reply, false);
+            reply.header('X-Cache', 'HIT');
+            return sendResponse(reply, 200, cached);
+          }
+        }
 
-      const where: Prisma.listingWhereInput = {
-        status: ListingStatus.ACTIVE,
-        ...(categoryId && { categoryId }),
-        ...(locationId && { locationId }),
-        ...(config.crawler.showCrawledItems === false && {
-          externalLink: null,
-        }),
-        AND: [
-          {
-            OR: [
-              { republishedAt: { gte: minDate } },
-              { republishedAt: null, createdAt: { gte: minDate } },
-            ],
+        setListingCacheHeaders(reply, authenticated);
+
+        const {
+          page = 1,
+          limit = 10,
+          categoryId,
+          locationId,
+          sortBy = 'createdAt',
+          order = 'desc',
+          search,
+          hasImages,
+        } = queryParams;
+
+        const minDate = new Date();
+        minDate.setDate(minDate.getDate() - config.listing.expiryDays);
+
+        const where: Prisma.listingWhereInput = {
+          status: ListingStatus.ACTIVE,
+          ...(categoryId && { categoryId }),
+          ...(locationId && { locationId }),
+          ...(config.crawler.showCrawledItems === false && {
+            externalLink: null,
+          }),
+          AND: [
+            {
+              OR: [
+                { republishedAt: { gte: minDate } },
+                { republishedAt: null, createdAt: { gte: minDate } },
+              ],
+            },
+            ...(search
+              ? [
+                  {
+                    OR: [
+                      { title: { contains: search, mode: Prisma.QueryMode.insensitive } },
+                      { description: { contains: search, mode: Prisma.QueryMode.insensitive } },
+                    ],
+                  },
+                ]
+              : []),
+          ],
+          ...(hasImages === true && {
+            images: {
+              some: {},
+            },
+          }),
+        };
+
+        // Calculate skip for pagination
+        const skip = (page - 1) * limit;
+
+        // Get total count for pagination
+        const total = await fastify.prisma.listing.count({ where });
+
+        // Get paginated results with proper sorting
+        const listings = await fastify.prisma.listing.findMany({
+          where,
+          include: {
+            category: true,
+            location: true,
+            images: true,
           },
-          ...(search
-            ? [
-                {
-                  OR: [
-                    { title: { contains: search, mode: Prisma.QueryMode.insensitive } },
-                    { description: { contains: search, mode: Prisma.QueryMode.insensitive } },
-                  ],
-                },
-              ]
-            : []),
-        ],
-        ...(hasImages === true && {
-          images: {
-            some: {},
-          },
-        }),
-      };
+          orderBy: { [sortBy]: order },
+          skip,
+          take: limit,
+        });
 
-      // Calculate skip for pagination
-      const skip = (page - 1) * limit;
+        const maskedListings = listings.map(maskSensitiveData);
+        const payload = {
+          listings: maskedListings,
+          total,
+          page,
+          totalPages: Math.ceil(total / limit),
+        };
 
-      // Get total count for pagination
-      const total = await fastify.prisma.listing.count({ where });
+        if (!authenticated) {
+          listingsCache.set(cacheKey, payload);
+          reply.header('X-Cache', 'MISS');
+        }
 
-      // Get paginated results with proper sorting
-      const listings = await fastify.prisma.listing.findMany({
-        where,
-        include: {
-          category: true,
-          location: true,
-          images: true,
-        },
-        orderBy: { [sortBy]: order },
-        skip,
-        take: limit,
-      });
-
-      const maskedListings = listings.map(maskSensitiveData);
-
-      return sendResponse(reply, 200, {
-        listings: maskedListings,
-        total,
-        page,
-        totalPages: Math.ceil(total / limit),
-      });
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return sendResponse(reply, 400, { error: error.issues });
+        return sendResponse(reply, 200, payload);
+      } catch (error) {
+        reply.header('Cache-Control', 'no-store');
+        if (error instanceof z.ZodError) {
+          return sendResponse(reply, 400, { error: error.issues });
+        }
+        throw error;
       }
-      throw error;
-    }
-  });
+    },
+  );
 
   // Get draft listings
   fastify.get('/drafts', async (request, reply) => {
@@ -410,46 +475,79 @@ export async function listingRoutes(fastify: FastifyInstance) {
   });
 
   // Get active and non-expired listings for sitemap generation
-  fastify.get('/sitemap', async (request, reply) => {
-    try {
-      const minDate = new Date();
-      minDate.setDate(minDate.getDate() - config.listing.expiryDays);
+  fastify.get(
+    '/sitemap',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      try {
+        const cacheKey = `sitemap:${request.raw.url ?? request.url}`;
+        const cached = listingsCache.get(cacheKey);
+        if (cached) {
+          reply.header('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=900');
+          reply.header('Vary', 'Accept-Encoding');
+          reply.header('X-Cache', 'HIT');
+          return sendResponse(reply, 200, cached);
+        }
 
-      const listings = await fastify.prisma.listing.findMany({
-        where: {
-          status: ListingStatus.ACTIVE,
-          OR: [
-            { republishedAt: { gte: minDate } },
-            { republishedAt: null, createdAt: { gte: minDate } },
-          ],
-          ...(config.crawler.showCrawledItems === false && {
-            externalLink: null,
-          }),
-        },
-        select: {
-          slug: true,
-          updatedAt: true,
-        },
-        orderBy: {
-          updatedAt: 'desc',
-        },
-      });
+        reply.header('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=900');
+        reply.header('Vary', 'Accept-Encoding');
 
-      return sendResponse(reply, 200, listings);
-    } catch (error) {
-      fastify.log.error(error);
-      return sendResponse(reply, 500, { error: 'Internal Server Error' });
-    }
-  });
+        const minDate = new Date();
+        minDate.setDate(minDate.getDate() - config.listing.expiryDays);
+
+        const listings = await fastify.prisma.listing.findMany({
+          where: {
+            status: ListingStatus.ACTIVE,
+            OR: [
+              { republishedAt: { gte: minDate } },
+              { republishedAt: null, createdAt: { gte: minDate } },
+            ],
+            ...(config.crawler.showCrawledItems === false && {
+              externalLink: null,
+            }),
+          },
+          select: {
+            slug: true,
+            updatedAt: true,
+          },
+          orderBy: {
+            updatedAt: 'desc',
+          },
+        });
+
+        listingsCache.set(cacheKey, listings);
+        reply.header('X-Cache', 'MISS');
+        return sendResponse(reply, 200, listings);
+      } catch (error) {
+        reply.header('Cache-Control', 'no-store');
+        fastify.log.error(error);
+        return sendResponse(reply, 500, { error: 'Internal Server Error' });
+      }
+    },
+  );
 
   // Get single listing
   fastify.get(
     '/:id',
     {
       preHandler: optionalAuth,
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
     },
     async (request, reply) => {
       const { id } = request.params as { id: string };
+      const authenticated = Boolean(request.headers.authorization);
+      const cacheKey = `detail:${request.raw.url ?? request.url}`;
+
+      if (!authenticated) {
+        const cached = listingsCache.get(cacheKey);
+        if (cached) {
+          setListingCacheHeaders(reply, false);
+          reply.header('X-Cache', 'HIT');
+          return sendResponse(reply, 200, cached);
+        }
+      }
+
+      setListingCacheHeaders(reply, authenticated);
 
       try {
         // Check if id is a number or a slug
@@ -479,11 +577,13 @@ export async function listingRoutes(fastify: FastifyInstance) {
         }
 
         if (!listing) {
+          reply.header('Cache-Control', 'no-store');
           return sendResponse(reply, 404, { error: 'Listing not found' });
         }
 
         // Hide external listings if toggled off
         if (listing.externalLink && config.crawler.showCrawledItems === false) {
+          reply.header('Cache-Control', 'no-store');
           return sendResponse(reply, 404, { error: 'Listing not found' });
         }
 
@@ -508,8 +608,14 @@ export async function listingRoutes(fastify: FastifyInstance) {
 
         // Return masked data for public access or if user doesn't own listing
         // isExpired flag is included so the client can render the appropriate expired UI
-        return sendResponse(reply, 200, { ...maskSensitiveData(listing), isExpired });
+        const payload = { ...maskSensitiveData(listing), isExpired };
+        if (!authenticated) {
+          listingsCache.set(cacheKey, payload);
+          reply.header('X-Cache', 'MISS');
+        }
+        return sendResponse(reply, 200, payload);
       } catch (error) {
+        reply.header('Cache-Control', 'no-store');
         console.error('Error fetching listing:', error);
         return sendResponse(reply, 500, { error: 'Internal server error' });
       }
