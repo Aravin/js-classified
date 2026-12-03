@@ -89,6 +89,15 @@ export class EmailService {
    * Generate HTML email content
    */
   private generateStatisticsEmailHTML(stats: DailyStatistics): string {
+    const failureHtml =
+      stats.lastCrawlFailure != null
+        ? `
+    <div class="stat-box" style="border-left-color: #f44336;">
+      <div class="stat-label" style="color: #f44336;">Crawler failures: ${stats.crawlerFailedRuns}</div>
+      <div class="stat-label">${this.escapeHtml(stats.lastCrawlFailure.targetName)} — ${this.escapeHtml(this.truncate(stats.lastCrawlFailure.message, 160))}</div>
+    </div>`
+        : '';
+
     return `
 <!DOCTYPE html>
 <html>
@@ -162,6 +171,11 @@ export class EmailService {
       <div class="stat-label">Total Active Listings</div>
       <div class="stat-value">${stats.activeListings}</div>
     </div>
+    <div class="stat-box">
+      <div class="stat-label">Crawler Runs</div>
+      <div class="stat-value"${stats.crawlerFailedRuns > 0 ? ' style="color: #f44336;"' : ''}>${stats.crawlerRuns}</div>
+    </div>
+    ${failureHtml}
   </div>
   <div class="footer">
     <p>This is an automated daily report from JS Classified Server</p>
@@ -175,6 +189,11 @@ export class EmailService {
    * Generate plain text email content
    */
   private generateStatisticsEmailText(stats: DailyStatistics): string {
+    const failureLine =
+      stats.lastCrawlFailure != null
+        ? `\nLast Crawl Failure: [${stats.lastCrawlFailure.targetName}] ${this.truncate(stats.lastCrawlFailure.message, 160)}`
+        : '';
+
     return `
 Daily Statistics Report - ${stats.date}
 
@@ -182,9 +201,26 @@ New Users: ${stats.newUsers}
 Users Logged In: ${stats.loggedInUsers}
 New Listings (Ads): ${stats.newListings}
 Total Active Listings: ${stats.activeListings}
+Crawler Runs: ${stats.crawlerRuns} (${stats.crawlerFailedRuns} failed)${failureLine}
 
 This is an automated daily report from JS Classified Server
     `.trim();
+  }
+
+  /** Escapes scraped/derived text before it is embedded in the HTML email. */
+  private escapeHtml(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  /** Collapses whitespace and caps length for compact email display. */
+  private truncate(value: string, maxLength: number): string {
+    const clean = value.replace(/\s+/g, ' ').trim();
+    return clean.length > maxLength ? `${clean.slice(0, maxLength - 1)}…` : clean;
   }
 
   /**

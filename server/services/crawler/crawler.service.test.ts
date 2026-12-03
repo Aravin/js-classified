@@ -262,6 +262,29 @@ describe('CrawlerService', () => {
     );
   });
 
+  it('marks the run FAILED when the category page scrape errors', async () => {
+    // Regression guard: a Firecrawl/OLX outage used to log SUCCESS with
+    // "no listing URLs found", silently rotating through every target.
+    FirecrawlClient.prototype.scrape = vi
+      .fn()
+      .mockRejectedValue(
+        new Error('Firecrawl scrape request failed (500): SCRAPE_ALL_ENGINES_FAILED'),
+      );
+
+    const crawlerService = new CrawlerService(mockPrisma);
+    const result = await crawlerService.runCrawlJob();
+
+    expect(result.status).toBe('failed');
+    expect(result.listingsAdded).toBe(0);
+    expect(result.creditsUsed).toBe(0);
+    expect(result.message).toContain('Category page scrape failed');
+    expect(mockPrisma.crawlerLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'FAILED' }),
+      }),
+    );
+  });
+
   it('returns SUCCESS when at least one item succeeds even if others fail', async () => {
     // Two listings in the category page; first succeeds, second fails during DB write.
     // Reset fetch to return a large enough buffer (> 8000 bytes) for image download to succeed.

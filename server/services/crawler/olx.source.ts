@@ -13,37 +13,35 @@ export class OlxCrawlerSource implements CrawlerSource {
   /**
    * Scrapes an OLX category page and extracts item detail page URLs.
    * Uses 1 credit for standard markdown scraping.
+   *
+   * Throws when the scrape itself fails (e.g. a Firecrawl or OLX error) so the
+   * caller can tell an outage apart from a page that simply has no listings.
    */
   async getListingUrls(categoryUrl: string, limit: number): Promise<CrawlerSourceResult<string[]>> {
     console.log(`[OlxCrawlerSource] Scraping listing URLs from: ${categoryUrl}`);
 
-    try {
-      const result = await this.client.scrape(categoryUrl, ['markdown']);
-      const markdown = result.data?.markdown || '';
+    const result = await this.client.scrape(categoryUrl, ['markdown']);
+    const markdown = result.data?.markdown || '';
 
-      // OLX item URLs follow the pattern /item/<title>-iid-<id>
-      const olxItemRegex = /\/item\/[a-zA-Z0-9-]*iid-\d+/g;
-      const matches: string[] = markdown.match(olxItemRegex) || [];
+    // OLX item URLs follow the pattern /item/<title>-iid-<id>
+    const olxItemRegex = /\/item\/[a-zA-Z0-9-]*iid-\d+/g;
+    const matches: string[] = markdown.match(olxItemRegex) || [];
 
-      // Deduplicate and resolve relative paths
-      const uniqueUrls = Array.from(new Set<string>(matches)).map((url: string) => {
-        if (url.startsWith('/')) {
-          return `${this.baseUrl}${url}`;
-        }
-        return url;
-      });
+    // Deduplicate and resolve relative paths
+    const uniqueUrls = Array.from(new Set<string>(matches)).map((url: string) => {
+      if (url.startsWith('/')) {
+        return `${this.baseUrl}${url}`;
+      }
+      return url;
+    });
 
-      console.log(
-        `[OlxCrawlerSource] Found ${uniqueUrls.length} unique listing links. Limiting to ${limit}.`,
-      );
-      return {
-        data: uniqueUrls.slice(0, limit),
-        creditsUsed: FIRECRAWL_CREDIT_COSTS.scrape,
-      };
-    } catch (error) {
-      console.error('[OlxCrawlerSource] Failed to fetch listing URLs:', error);
-      return { data: [], creditsUsed: 0 };
-    }
+    console.log(
+      `[OlxCrawlerSource] Found ${uniqueUrls.length} unique listing links. Limiting to ${limit}.`,
+    );
+    return {
+      data: uniqueUrls.slice(0, limit),
+      creditsUsed: FIRECRAWL_CREDIT_COSTS.scrape,
+    };
   }
 
   /**

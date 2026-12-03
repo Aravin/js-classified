@@ -62,14 +62,11 @@ Check out these cars:
       expect(urls).toHaveLength(2);
     });
 
-    it('returns empty array when scrape fails', async () => {
+    it('propagates scrape failures instead of returning an empty list', async () => {
       client.scrape = vi.fn().mockRejectedValue(new Error('network error'));
-      const { data: urls, creditsUsed } = await source.getListingUrls(
-        'https://www.olx.in/chennai/cars',
-        10,
+      await expect(source.getListingUrls('https://www.olx.in/chennai/cars', 10)).rejects.toThrow(
+        'network error',
       );
-      expect(creditsUsed).toBe(0);
-      expect(urls).toEqual([]);
     });
 
     it('returns empty array when markdown has no OLX item URLs', async () => {

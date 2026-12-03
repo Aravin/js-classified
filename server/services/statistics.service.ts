@@ -1,10 +1,22 @@
 import { PrismaClient } from '@prisma/client';
 
+export interface CrawlFailureSummary {
+  targetName: string;
+  message: string;
+  timestamp: Date;
+}
+
 export interface DailyStatistics {
   newUsers: number;
   loggedInUsers: number;
   newListings: number;
   activeListings: number;
+  /** Crawl runs that started during the report day. */
+  crawlerRuns: number;
+  /** Crawl runs that failed during the report day. */
+  crawlerFailedRuns: number;
+  /** Most recent failure of the report day, if any. */
+  lastCrawlFailure: CrawlFailureSummary | null;
   date: string;
 }
 
@@ -60,11 +72,35 @@ export class StatisticsService {
       },
     });
 
+    // Crawler health for the same day. A scrape outage otherwise hides inside
+    // the crawler log as runs that found "no listings", so surface it here.
+    const [crawlerRuns, crawlerFailedRuns, lastCrawlFailure] = await Promise.all([
+      this.prisma.crawlerLog.count({
+        where: { timestamp: { gte: startOfDay, lte: endOfDay } },
+      }),
+      this.prisma.crawlerLog.count({
+        where: { status: 'FAILED', timestamp: { gte: startOfDay, lte: endOfDay } },
+      }),
+      this.prisma.crawlerLog.findFirst({
+        where: { status: 'FAILED', timestamp: { gte: startOfDay, lte: endOfDay } },
+        orderBy: { timestamp: 'desc' },
+      }),
+    ]);
+
     return {
       newUsers,
       loggedInUsers,
       newListings,
       activeListings,
+      crawlerRuns,
+      crawlerFailedRuns,
+      lastCrawlFailure: lastCrawlFailure
+        ? {
+            targetName: lastCrawlFailure.targetName,
+            message: lastCrawlFailure.message ?? '',
+            timestamp: lastCrawlFailure.timestamp,
+          }
+        : null,
       date: targetDate.toISOString().split('T')[0],
     };
   }

@@ -1,7 +1,7 @@
 import { PrismaClient, ListingStatus } from '@prisma/client';
 import { config } from '../../config/config';
 import { ImageService } from '../image.service';
-import { CrawledListing, CrawlerSource } from './crawler.interface';
+import { CrawledListing, CrawlerSource, CrawlerSourceResult } from './crawler.interface';
 import { FIRECRAWL_CREDIT_COSTS, FirecrawlClient } from './firecrawl.client';
 import { OlxCrawlerSource } from './olx.source';
 
@@ -203,7 +203,24 @@ export class CrawlerService {
       const systemUser = await this.resolveSystemCrawlerUser();
 
       // 4. Fetch listing links from the category page (costs 1 credit)
-      const listingUrlsResult = await this.olxSource.getListingUrls(categoryUrl, 10);
+      let listingUrlsResult: CrawlerSourceResult<string[]>;
+      try {
+        listingUrlsResult = await this.olxSource.getListingUrls(categoryUrl, 10);
+      } catch (error) {
+        // A failed category scrape is an outage, not an empty page: log FAILED so
+        // the target is retried (rotation is keyed on SUCCESS) and the reason is
+        // visible in the daily report instead of a silent "no listings" success.
+        const errorMsg = `Category page scrape failed: ${(error as Error).message}`;
+        console.error(`[CrawlerService] ${errorMsg}`);
+        await this.logCrawlResult(targetName, creditsUsed, 0, 'FAILED', errorMsg);
+        return {
+          status: 'failed',
+          target: targetName,
+          creditsUsed,
+          listingsAdded: 0,
+          message: errorMsg,
+        };
+      }
       const listingUrls = listingUrlsResult.data;
       creditsUsed += listingUrlsResult.creditsUsed;
 

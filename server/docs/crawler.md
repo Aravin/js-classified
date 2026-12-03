@@ -146,7 +146,8 @@ The production deploy in `server/cloudbuild.yaml` now upserts the crawl and clea
 2. **Credit Safeguard**: The service checks all successful runs in the current calendar month. If the sum of credits used is greater than or equal to `FIRECRAWL_MONTHLY_LIMIT`, the crawl is aborted.
 3. **Round-Robin Target Selection**: On each run, the crawler queries the `crawlerLog` table and selects the target (e.g. `Chennai - car`, `Delhi - mobile-phones`) that hasn't been crawled for the longest time.
 4. **24-Hour limit**: Once the target is selected, if its last successful crawl occurred less than 24 hours ago, the crawler skips target scraping to avoid excessive page accesses and credit spend.
-5. **Skip & Update Logic**:
+5. **Failure Visibility**: A failed category-page scrape (Firecrawl/OLX error) marks the run `FAILED` with the error in the log message — never a silent "no listings found" success. Because rotation is keyed on `SUCCESS`, the same target is retried the next day, and the daily statistics email includes a **Crawler Runs / failures** section for the report day.
+6. **Skip & Update Logic**:
    - The crawler fetches the listing links from the category page.
    - For each listing (up to `FIRECRAWL_MAX_ITEMS_PER_RUN`), it scrapes details using Firecrawl.
    - If the listing already exists in the database (resolved via unique `externalLink`), it compares the title, description, and price:
