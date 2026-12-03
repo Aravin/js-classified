@@ -143,11 +143,12 @@ The production deploy in `server/cloudbuild.yaml` now upserts the crawl and clea
    - Listing detail page parsed from embedded JSON-LD/OpenGraph: **1 credit** (raw HTML scrape).
    - Listing detail page that falls back to LLM extraction: **6 credits** (1 raw HTML scrape + 5 JSON extraction).
    - The daily budget assumes the worst case (6 credits/listing) so `FIRECRAWL_MONTHLY_LIMIT` remains a hard cap.
-2. **Credit Safeguard**: The service checks all successful runs in the current calendar month. If the sum of credits used is greater than or equal to `FIRECRAWL_MONTHLY_LIMIT`, the crawl is aborted.
-3. **Round-Robin Target Selection**: On each run, the crawler queries the `crawlerLog` table and selects the target (e.g. `Chennai - car`, `Delhi - mobile-phones`) that hasn't been crawled for the longest time.
-4. **24-Hour limit**: Once the target is selected, if its last successful crawl occurred less than 24 hours ago, the crawler skips target scraping to avoid excessive page accesses and credit spend.
-5. **Failure Visibility**: A failed category-page scrape (Firecrawl/OLX error) marks the run `FAILED` with the error in the log message — never a silent "no listings found" success. Because rotation is keyed on `SUCCESS`, the same target is retried the next day, and the daily statistics email includes a **Crawler Runs / failures** section for the report day.
-6. **Skip & Update Logic**:
+2. **Transport**: OLX pages are fetched **directly** from the server first (Node's HTTP/1.1 fetch with browser-like headers). OLX's Akamai edge resets the TLS/HTTP2 fingerprints used by Firecrawl's engines (since ~Nov 25, 2026); Node's undici passes from residential networks, while datacenter IP ranges get tarpitted. Direct fetches cost **0 Firecrawl credits**. Firecrawl is the fallback when the direct fetch is blocked or yields no data, at the credit costs listed above. Direct fetches are SSRF-guarded (HTTPS, `www.olx.in` host only, re-checked after redirects).
+3. **Credit Safeguard**: The service checks all successful runs in the current calendar month. If the sum of credits used is greater than or equal to `FIRECRAWL_MONTHLY_LIMIT`, the crawl is aborted.
+4. **Round-Robin Target Selection**: On each run, the crawler queries the `crawlerLog` table and selects the target (e.g. `Chennai - car`, `Delhi - mobile-phones`) that hasn't been crawled for the longest time.
+5. **24-Hour limit**: Once the target is selected, if its last successful crawl occurred less than 24 hours ago, the crawler skips target scraping to avoid excessive page accesses and credit spend.
+6. **Failure Visibility**: A failed category-page scrape (Firecrawl/OLX error) marks the run `FAILED` with the error in the log message — never a silent "no listings found" success. Because rotation is keyed on `SUCCESS`, the same target is retried the next day, and the daily statistics email includes a **Crawler Runs / failures** section for the report day.
+7. **Skip & Update Logic**:
    - The crawler fetches the listing links from the category page.
    - For each listing (up to `FIRECRAWL_MAX_ITEMS_PER_RUN`), it scrapes details using Firecrawl.
    - If the listing already exists in the database (resolved via unique `externalLink`), it compares the title, description, and price:

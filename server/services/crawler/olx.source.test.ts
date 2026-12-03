@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { OlxCrawlerSource } from './olx.source';
 import { FirecrawlClient } from './firecrawl.client';
 
@@ -7,11 +7,20 @@ vi.mock('./firecrawl.client');
 describe('OlxCrawlerSource', () => {
   let client: FirecrawlClient;
   let source: OlxCrawlerSource;
+  let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // Direct HTTP fetch is unavailable by default so tests exercise the
+    // Firecrawl fallback paths deterministically, without network access.
+    fetchMock = vi.fn().mockRejectedValue(new Error('direct fetch unavailable in tests'));
+    vi.stubGlobal('fetch', fetchMock);
     client = new FirecrawlClient();
     source = new OlxCrawlerSource(client);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   // ---------------------------------------------------------------------------
@@ -265,6 +274,82 @@ Check out these cars:
         'mobile-phones',
       );
       expect(result.data.images).toEqual(['https://img.olx.in/phone.jpg']);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Direct HTTP transport (primary) with Firecrawl fallback
+  // ---------------------------------------------------------------------------
+
+  describe('direct HTTP transport', () => {
+    it('discovers listing URLs via direct fetch without spending credits', async () => {
+      fetchMock.mockResolvedValue({
+        ok: true,
+        url: 'https://www.olx.in/chennai/cars',
+        text: async () =>
+          '<a href="/item/swift-2018-iid-123">Swift</a><a href="/item/swift-2018-iid-123">dup</a>',
+      } as any);
+      client.scrape = vi.fn();
+
+      const { data: urls, creditsUsed } = await source.getListingUrls(
+        'https://www.olx.in/chennai/cars',
+        10,
+      );
+
+      expect(creditsUsed).toBe(0);
+      expect(urls).toEqual(['https://www.olx.in/item/swift-2018-iid-123']);
+      expect(client.scrape).not.toHaveBeenCalled();
+    });
+
+    it('falls back to Firecrawl when the direct fetch is blocked', async () => {
+      fetchMock.mockResolvedValue({ ok: false, status: 403 } as any);
+      client.scrape = vi.fn().mockResolvedValue({ data: { markdown: '/item/car-iid-9' } });
+
+      const { data: urls, creditsUsed } = await source.getListingUrls(
+        'https://www.olx.in/chennai/cars',
+        10,
+      );
+
+      expect(creditsUsed).toBe(1);
+      expect(urls).toEqual(['https://www.olx.in/item/car-iid-9']);
+      expect(client.scrape).toHaveBeenCalledOnce();
+    });
+
+    it('refuses to direct-fetch URLs outside olx.in (SSRF guard)', async () => {
+      client.scrape = vi.fn().mockResolvedValue({ data: { markdown: '/item/car-iid-9' } });
+
+      const { data: urls } = await source.getListingUrls('https://evil.example.com/cars', 10);
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(urls).toEqual(['https://www.olx.in/item/car-iid-9']);
+    });
+
+    it('extracts listing details from directly fetched JSON-LD at zero credits', async () => {
+      const jsonLd = JSON.stringify({
+        title: 'Maruti Suzuki Swift 2018',
+        description: 'Single owner, excellent condition.',
+        price: 450000,
+        images: ['https://img.olx.in/swift1.jpg'],
+        sku: '123',
+      });
+      fetchMock.mockResolvedValue({
+        ok: true,
+        url: 'https://www.olx.in/item/swift-2018-iid-123',
+        text: async () => `<script type="application/ld+json">${jsonLd}</script>`,
+      } as any);
+      client.scrape = vi.fn();
+
+      const result = await source.getListingDetails(
+        'https://www.olx.in/item/swift-2018-iid-123',
+        'Chennai',
+        'car',
+      );
+
+      expect(result.creditsUsed).toBe(0);
+      expect(result.data.title).toBe('Maruti Suzuki Swift 2018');
+      expect(result.data.price).toBe(450000);
+      expect(result.data.images).toContain('https://img.olx.in/swift1.jpg');
+      expect(client.scrape).not.toHaveBeenCalled();
     });
   });
 

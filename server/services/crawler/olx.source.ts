@@ -1,6 +1,9 @@
 import { CrawledListing, CrawlerSource, CrawlerSourceResult } from './crawler.interface';
 import { FIRECRAWL_CREDIT_COSTS, FirecrawlClient } from './firecrawl.client';
 
+/** Direct OLX fetches get 30s; pages are 0.5–2 MB and usually return in 1–3s. */
+const OLX_FETCH_TIMEOUT_MS = 30_000;
+
 export class OlxCrawlerSource implements CrawlerSource {
   name = 'OLX India';
   baseUrl = 'https://www.olx.in';
@@ -11,43 +14,110 @@ export class OlxCrawlerSource implements CrawlerSource {
   }
 
   /**
-   * Scrapes an OLX category page and extracts item detail page URLs.
-   * Uses 1 credit for standard markdown scraping.
+   * Fetches an OLX page directly with Node's HTTP/1.1 fetch. OLX's Akamai edge
+   * resets the TLS/HTTP2 fingerprints used by curl and Firecrawl's engines
+   * (since ~Nov 25, 2026), while Node's undici passes from residential
+   * networks; datacenter IP ranges (e.g. Google) are tarpitted. Direct
+   * fetching is the primary transport and costs no Firecrawl credits;
+   * Firecrawl stays as the fallback where the direct path is blocked.
    *
-   * Throws when the scrape itself fails (e.g. a Firecrawl or OLX error) so the
+   * Returns null (never throws) when the fetch is blocked, invalid, or served
+   * by another host, so callers can fall back to Firecrawl.
+   */
+  private async fetchOlxHtml(url: string): Promise<string | null> {
+    // SSRF guard: only ever fetch this source's own host over HTTPS.
+    let target: URL;
+    try {
+      target = new URL(url);
+    } catch {
+      return null;
+    }
+    const allowedHostname = new URL(this.baseUrl).hostname;
+    if (target.protocol !== 'https:' || target.hostname !== allowedHostname) {
+      return null;
+    }
+
+    try {
+      const response = await fetch(url, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          Accept: 'text/html,application/xhtml+xml',
+          'Accept-Language': 'en-IN,en;q=0.9',
+        },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(OLX_FETCH_TIMEOUT_MS),
+      });
+      if (!response.ok) {
+        console.warn(`[OlxCrawlerSource] Direct fetch returned HTTP ${response.status} for ${url}`);
+        return null;
+      }
+      // Re-validate after redirects: never read content served by another host.
+      if (new URL(response.url).hostname !== allowedHostname) {
+        console.warn(`[OlxCrawlerSource] Direct fetch for ${url} redirected off olx.in; ignoring.`);
+        return null;
+      }
+      return await response.text();
+    } catch (error) {
+      console.warn(`[OlxCrawlerSource] Direct fetch failed for ${url}:`, (error as Error).message);
+      return null;
+    }
+  }
+
+  /**
+   * Extracts absolute OLX item URLs from raw page text (HTML or markdown).
+   */
+  private extractItemUrls(text: string): string[] {
+    // OLX item URLs follow the pattern /item/<title>-iid-<id>
+    const matches: string[] = text.match(/\/item\/[a-zA-Z0-9-]*iid-\d+/g) || [];
+    return Array.from(new Set<string>(matches)).map((url: string) =>
+      url.startsWith('/') ? `${this.baseUrl}${url}` : url,
+    );
+  }
+
+  /**
+   * Scrapes an OLX category page and extracts item detail page URLs.
+   * Costs 0 credits via direct fetch, or 1 credit when falling back to Firecrawl.
+   *
+   * Throws when both transports fail (e.g. a Firecrawl or OLX error) so the
    * caller can tell an outage apart from a page that simply has no listings.
    */
   async getListingUrls(categoryUrl: string, limit: number): Promise<CrawlerSourceResult<string[]>> {
     console.log(`[OlxCrawlerSource] Scraping listing URLs from: ${categoryUrl}`);
 
-    const result = await this.client.scrape(categoryUrl, ['markdown']);
-    const markdown = result.data?.markdown || '';
-
-    // OLX item URLs follow the pattern /item/<title>-iid-<id>
-    const olxItemRegex = /\/item\/[a-zA-Z0-9-]*iid-\d+/g;
-    const matches: string[] = markdown.match(olxItemRegex) || [];
-
-    // Deduplicate and resolve relative paths
-    const uniqueUrls = Array.from(new Set<string>(matches)).map((url: string) => {
-      if (url.startsWith('/')) {
-        return `${this.baseUrl}${url}`;
+    // 1. Direct fetch first: free, and currently the only working transport.
+    const directHtml = await this.fetchOlxHtml(categoryUrl);
+    if (directHtml) {
+      const directUrls = this.extractItemUrls(directHtml).slice(0, limit);
+      if (directUrls.length > 0) {
+        console.log(
+          `[OlxCrawlerSource] Direct fetch found ${directUrls.length} listing links. Limiting to ${limit}.`,
+        );
+        return { data: directUrls, creditsUsed: 0 };
       }
-      return url;
-    });
+      console.warn(
+        '[OlxCrawlerSource] Direct fetch found no listing links; falling back to Firecrawl.',
+      );
+    }
+
+    // 2. Firecrawl fallback.
+    const result = await this.client.scrape(categoryUrl, ['markdown']);
+    const urls = this.extractItemUrls(result.data?.markdown || '');
 
     console.log(
-      `[OlxCrawlerSource] Found ${uniqueUrls.length} unique listing links. Limiting to ${limit}.`,
+      `[OlxCrawlerSource] Found ${urls.length} unique listing links. Limiting to ${limit}.`,
     );
     return {
-      data: uniqueUrls.slice(0, limit),
+      data: urls.slice(0, limit),
       creditsUsed: FIRECRAWL_CREDIT_COSTS.scrape,
     };
   }
 
   /**
-   * Scrapes an OLX listing detail page and extracts structured data using Firecrawl's LLM extraction.
-   * Costs 1 credit when the page's embedded metadata is sufficient, or 6 credits
-   * (1 raw HTML scrape + 5 JSON extraction) when it falls back to the LLM.
+   * Scrapes an OLX listing detail page and extracts structured data.
+   * Costs 0 credits when the direct fetch carries usable metadata, 1 credit
+   * via Firecrawl raw HTML, or 6 credits (1 + 5 JSON extraction) when it
+   * falls back to the LLM.
    */
   async getListingDetails(
     listingUrl: string,
@@ -57,6 +127,28 @@ export class OlxCrawlerSource implements CrawlerSource {
     console.log(`[OlxCrawlerSource] Scraping listing details from: ${listingUrl}`);
 
     const listingId = this.extractListingId(listingUrl);
+
+    // 1. Direct fetch first: the page's embedded JSON-LD / OpenGraph metadata
+    // carries the listing, so no Firecrawl credits are spent.
+    const directHtml = await this.fetchOlxHtml(listingUrl);
+    if (directHtml) {
+      const metadataListing = this.extractListingFromHtml(directHtml, listingUrl, listingId);
+      if (metadataListing) {
+        return {
+          data: {
+            ...metadataListing,
+            externalLink: listingUrl,
+            locationName,
+            categorySlug,
+          },
+          creditsUsed: 0,
+        };
+      }
+      console.warn(
+        `[OlxCrawlerSource] Direct fetch for ${listingUrl} had no usable metadata; falling back to Firecrawl.`,
+      );
+    }
+
     let creditsUsed = 0;
 
     try {
@@ -306,7 +398,8 @@ export class OlxCrawlerSource implements CrawlerSource {
       price,
       images,
       sourceUrl: obj.url || obj.canonicalUrl || obj.shareUrl || obj.href,
-      id: String(obj.id || obj.itemId || obj.adId || obj.listingId || ''),
+      // `sku` carries the listing id in OLX's JSON-LD Product blocks.
+      id: String(obj.sku || obj.id || obj.itemId || obj.adId || obj.listingId || ''),
     };
   }
 
